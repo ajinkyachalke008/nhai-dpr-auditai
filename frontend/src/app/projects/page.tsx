@@ -2,17 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppNav } from "@/components/AppNav";
+import { AppShell } from "@/components/AppShell";
+import { NewDprWizard } from "@/components/NewDprWizard";
 import { UnifiedAuditConsole } from "@/components/UnifiedAuditConsole";
+import { IconFolder, IconPlus, IconRoute } from "@/components/ui/Icons";
 import {
-  createProject,
   getAuditStatus,
   getStoredToken,
   getStoredUser,
   listProjects,
   seedSampleProject,
-  triggerAudit,
-  uploadDocuments,
 } from "@/lib/api-client";
 import { canFinalizeFinding } from "@/lib/rbac";
 import type { ProjectItem } from "@/lib/types";
@@ -21,13 +20,10 @@ export default function ProjectsPage() {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [selectedPid, setSelectedPid] = useState<string>("");
-  const [showManageDrawer, setShowManageDrawer] = useState<boolean>(false);
-  const [code, setCode] = useState("NH-753B-CUSTOM");
-  const [name, setName] = useState("GJ/MH Border - Sagbara - Dediapada - Netrang");
-  const [projectType, setProjectType] = useState<"HAM" | "EPC" | "BOT">("HAM");
-  const [laneUpgrade, setLaneUpgrade] = useState<"2_TO_4_LANE" | "4_TO_6_LANE" | "GREENFIELD">("2_TO_4_LANE");
+  const [wizardOpen, setWizardOpen] = useState<boolean>(false);
+  const [showPicker, setShowPicker] = useState<boolean>(false);
+  const [sampleBusy, setSampleBusy] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [files, setFiles] = useState<File[]>([]);
 
   const user = typeof window !== "undefined" ? getStoredUser() : null;
 
@@ -40,186 +36,145 @@ export default function ProjectsPage() {
       .then((items) => {
         setProjects(items);
         if (items[0]) setSelectedPid(items[0].project_id);
-        else setShowManageDrawer(true);
+        else setWizardOpen(true);
       })
       .catch(() => router.push("/login"));
   }, [router]);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setStatusMsg("Creating encrypted project vault...");
-    try {
-      const p = await createProject({ code, name, project_type: projectType, lane_upgrade: laneUpgrade });
-      setProjects((prev) => [p, ...prev]);
-      setSelectedPid(p.project_id);
-      setStatusMsg(`Created ${p.code}`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Failed to create project");
-    }
-  }
-
-  async function handleUploadAndAudit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedPid || files.length === 0) return;
-    setStatusMsg("Encrypting and uploading DPR files...");
-    try {
-      await uploadDocuments(selectedPid, files);
-      setStatusMsg("Starting validation pipeline...");
-      const run = await triggerAudit(selectedPid);
-      let cur = run;
-      for (let i = 0; i < 30; i += 1) {
-        if (cur.status === "completed" || cur.status === "failed") break;
-        await new Promise((r) => setTimeout(r, 700));
-        cur = await getAuditStatus(selectedPid, run.run_id);
-        setStatusMsg(`Stage: ${cur.current_stage} (${cur.progress_pct}%)`);
-      }
-      if (cur.status === "completed") {
-        setShowManageDrawer(false);
-        router.push(`/projects/${selectedPid}`);
-      } else {
-        setStatusMsg(cur.error_detail ?? `Audit finished with status: ${cur.status}`);
-      }
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Upload/audit failed");
-    }
-  }
-
-  async function handleLoadSampleBundle() {
-    setStatusMsg("Loading NH-753B sample bundle into encrypted vault and running audit...");
+  async function handleRefreshSample() {
+    setSampleBusy(true);
+    setStatusMsg("Checking built-in NH-753B sample workspace...");
     try {
       const seeded = await seedSampleProject();
       if (!seeded.already_seeded) {
         let curStatus = seeded.status;
-        for (let i = 0; i < 30; i += 1) {
+        for (let i = 0; i < 40; i += 1) {
           if (curStatus === "completed" || curStatus === "failed") break;
           await new Promise((r) => setTimeout(r, 700));
           const st = await getAuditStatus(seeded.project_id, seeded.run_id);
           curStatus = st.status;
-          setStatusMsg(`NH-753B Sample Stage: ${st.current_stage} (${st.progress_pct}%)`);
+          setStatusMsg(`NH-753B Sample: ${st.current_stage} (${st.progress_pct}%)`);
         }
       }
       const items = await listProjects();
       setProjects(items);
       setSelectedPid(seeded.project_id);
-      setShowManageDrawer(false);
+      setWizardOpen(false);
+      setStatusMsg(null);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Failed to load NH-753B sample bundle");
+    } finally {
+      setSampleBusy(false);
     }
   }
 
   const activeProject = projects.find((p) => p.project_id === selectedPid) ?? projects[0];
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC]">
-      <AppNav projectId={activeProject?.project_id} projectCode={activeProject?.code} />
-      <main className="mx-auto max-w-7xl space-y-6 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {statusMsg && <p className="text-xs font-medium text-[#1F3864]">{statusMsg}</p>}
-          <div className="ml-auto flex flex-wrap gap-2">
+    <AppShell
+      projectId={activeProject?.project_id}
+      projectCode={activeProject?.code}
+      projects={projects}
+      onSelectProject={(pid) => {
+        setSelectedPid(pid);
+        setShowPicker(false);
+      }}
+      heading="DPR Verification Overview"
+      subtitle="Monitor project readiness, technical validation and evidence-backed observations."
+    >
+      {/* Dominant Primary CTA Section directly below heading */}
+      <section className="dpr-enter rounded-xl border border-[#142D4F]/15 bg-gradient-to-r from-[#142D4F] via-[#1B3A63] to-[#2864A6] p-6 text-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-2xl space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E6A23C]">
+              <IconRoute className="h-3 w-3" />
+              NHAI DPR Appraisal Workflow
+            </div>
+            <h2 className="text-lg font-extrabold tracking-tight">Start a New DPR Review</h2>
+            <p className="text-xs text-slate-200">
+              Create a highway project workspace and upload its DPR package for structured verification.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
             {user && canFinalizeFinding(user.global_role) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void handleLoadSampleBundle()}
-                  className="rounded border border-[#1F3864] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F3864] hover:bg-blue-50"
-                >
-                  Refresh NH-753B Sample
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowManageDrawer((v) => !v)}
-                  className="rounded bg-[#1F3864] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#162848]"
-                >
-                  {showManageDrawer ? "Hide Upload / New Project" : "+ New Project / Upload DPR"}
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setWizardOpen((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#E6A23C] px-5 py-2.5 text-xs font-extrabold text-[#0B1B32] shadow-sm transition hover:bg-[#f0b454]"
+              >
+                <IconPlus className="h-4 w-4" />
+                {wizardOpen ? "Close New Project Wizard" : "+ Create Project & Upload DPR"}
+              </button>
+            )}
+            {projects.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowPicker((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+              >
+                <IconFolder className="h-3.5 w-3.5" />
+                Open Existing Project ({projects.length})
+              </button>
+            )}
+            {user && canFinalizeFinding(user.global_role) && (
+              <button
+                type="button"
+                disabled={sampleBusy}
+                onClick={() => void handleRefreshSample()}
+                className="text-xs font-medium text-slate-300 underline-offset-2 hover:text-white hover:underline disabled:opacity-50"
+              >
+                {sampleBusy ? "Syncing sample..." : "Sync NH-753B Sample"}
+              </button>
             )}
           </div>
         </div>
+        {statusMsg && <p className="mt-3 text-xs font-medium text-[#E6A23C]">{statusMsg}</p>}
+      </section>
 
-        {showManageDrawer && user && canFinalizeFinding(user.global_role) && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <form onSubmit={handleCreate} className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
-              <h2 className="text-base font-bold text-[#1F3864]">1. Create Encrypted Project Workspace</h2>
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="NH-753B-NEW"
-                  className="rounded border border-slate-300 px-3 py-1.5 text-sm"
-                  required
-                />
-                <select
-                  value={projectType}
-                  onChange={(e) => setProjectType(e.target.value as "HAM" | "EPC" | "BOT")}
-                  className="rounded border border-slate-300 px-3 py-1.5 text-sm"
-                >
-                  <option value="HAM">HAM</option>
-                  <option value="EPC">EPC</option>
-                  <option value="BOT">BOT</option>
-                </select>
-              </div>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Project name"
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
-                required
-              />
-              <select
-                value={laneUpgrade}
-                onChange={(e) => setLaneUpgrade(e.target.value as "2_TO_4_LANE" | "4_TO_6_LANE" | "GREENFIELD")}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
-              >
-                <option value="2_TO_4_LANE">2-Lane to 4-Lane</option>
-                <option value="4_TO_6_LANE">4-Lane to 6-Lane</option>
-                <option value="GREENFIELD">Greenfield</option>
-              </select>
-              <button type="submit" className="rounded bg-[#1F3864] px-4 py-2 text-xs font-semibold text-white">
-                Create Project
-              </button>
-            </form>
-
-            <form onSubmit={handleUploadAndAudit} className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
-              <h2 className="text-base font-bold text-[#1F3864]">2. Upload DPR Bundle (PDF / XLSX / KMZ / ZIP)</h2>
-              <select
-                value={selectedPid}
-                onChange={(e) => setSelectedPid(e.target.value)}
-                className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm"
-              >
-                <option value="">Select project...</option>
-                {projects.map((p) => (
-                  <option key={p.project_id} value={p.project_id}>
-                    {p.code} — {p.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.xlsx,.xlsm,.zip,.pptx,.kmz,.dxf"
-                onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-                className="w-full rounded border border-dashed border-slate-300 p-3 text-xs"
-              />
+      {showPicker && projects.length > 0 && (
+        <section className="dpr-enter rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+            Switch Project Workspace
+          </h3>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((p) => (
               <button
-                type="submit"
-                disabled={!selectedPid || files.length === 0}
-                className="rounded bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                key={p.project_id}
+                type="button"
+                onClick={() => {
+                  setSelectedPid(p.project_id);
+                  setShowPicker(false);
+                }}
+                className={`rounded-md border p-3 text-left text-xs transition ${
+                  p.project_id === activeProject?.project_id
+                    ? "border-[#2864A6] bg-blue-50/50"
+                    : "border-slate-200 hover:border-slate-300"
+                }`}
               >
-                Upload & Run Validation
+                <div className="font-mono font-bold text-[#142D4F]">{p.code}</div>
+                <div className="mt-0.5 truncate font-medium text-[#172B45]">{p.name}</div>
+                <div className="mt-1 text-[11px] text-[#64748B]">{p.project_type}</div>
               </button>
-            </form>
+            ))}
           </div>
-        )}
+        </section>
+      )}
 
-        {activeProject && (
-          <UnifiedAuditConsole
-            projects={projects}
-            activeProjectId={activeProject.project_id}
-            onSelectProject={(pid) => setSelectedPid(pid)}
-          />
-        )}
-      </main>
-    </div>
+      {wizardOpen && (
+        <NewDprWizard
+          existingProjects={projects}
+          onClose={projects.length > 0 ? () => setWizardOpen(false) : undefined}
+          onComplete={(proj) => {
+            setWizardOpen(false);
+            setProjects((prev) => [proj, ...prev.filter((x) => x.project_id !== proj.project_id)]);
+            setSelectedPid(proj.project_id);
+            router.push(`/projects/${proj.project_id}`);
+          }}
+        />
+      )}
+
+      {activeProject && <UnifiedAuditConsole activeProjectId={activeProject.project_id} />}
+    </AppShell>
   );
 }

@@ -99,24 +99,48 @@ export function EvidenceInspectorPdfJs({
   return (
     <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-[#1F3864]">7-Point Evidence Verifier & Source Viewer</h3>
+        <h3 className="text-sm font-bold text-[#142D4F]">7-Point Evidence Verifier & Source Viewer</h3>
         {evidences.length > 1 && (
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {evidences.map((item, idx) => (
               <button
                 key={`${item.document_name}-${idx}`}
                 type="button"
                 onClick={() => setEvIdx(idx)}
-                className={`rounded px-2 py-0.5 text-xs font-medium ${
-                  idx === evIdx ? "bg-[#1F3864] text-white" : "bg-slate-100 text-slate-700"
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  idx === evIdx
+                    ? "bg-[#142D4F] text-white"
+                    : "border border-slate-200 bg-[#F4F7FB] text-[#64748B] hover:text-[#172B45]"
                 }`}
               >
-                Ref #{idx + 1}
+                Ref #{idx + 1}: {item.document_name}
               </button>
             ))}
           </div>
         )}
       </div>
+
+      {evidences.length > 1 && (
+        <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-[#F4F7FB] p-3 text-xs sm:grid-cols-2">
+          {evidences.slice(0, 2).map((refItem, idx) => (
+            <button
+              key={`pair-${idx}`}
+              type="button"
+              onClick={() => setEvIdx(idx)}
+              className={`rounded border p-2.5 text-left transition ${
+                evIdx === idx ? "border-[#2864A6] bg-white shadow-2xs" : "border-slate-200 bg-white/70"
+              }`}
+            >
+              <div className="font-bold text-[#142D4F]">
+                Source #{idx + 1} · {refItem.document_name}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-[#172B45]">
+                Value: {String(refItem.value)} ({refItem.unit}) · {refItem.page ? `Page ${refItem.page}` : refItem.sheet_name ?? "Doc"}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* 7-Point Verification Checklist */}
       <dl className="grid grid-cols-1 gap-2 rounded bg-slate-50 p-3 text-xs sm:grid-cols-2">

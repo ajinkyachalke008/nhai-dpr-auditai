@@ -22,12 +22,12 @@ const TOKEN_KEY = "dpr_auditai_token";
 const USER_KEY = "dpr_auditai_user";
 
 export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || typeof window.localStorage?.getItem !== "function") return null;
   return window.localStorage.getItem(TOKEN_KEY);
 }
 
 export function getStoredUser(): AuthUser | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || typeof window.localStorage?.getItem !== "function") return null;
   const raw = window.localStorage.getItem(USER_KEY);
   if (!raw) return null;
   try {
@@ -38,11 +38,13 @@ export function getStoredUser(): AuthUser | null {
 }
 
 export function setAuthSession(token: string, user: AuthUser): void {
+  if (typeof window === "undefined" || typeof window.localStorage?.setItem !== "function") return;
   window.localStorage.setItem(TOKEN_KEY, token);
   window.localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearAuthSession(): void {
+  if (typeof window === "undefined" || typeof window.localStorage?.removeItem !== "function") return;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(USER_KEY);
 }
@@ -80,6 +82,7 @@ export async function createProject(payload: {
   name: string;
   project_type: "HAM" | "EPC" | "BOT";
   lane_upgrade: "2_TO_4_LANE" | "4_TO_6_LANE" | "GREENFIELD";
+  retention_days?: number;
 }): Promise<ProjectItem> {
   return apiFetch<ProjectItem>("/projects", { method: "POST", body: JSON.stringify(payload) });
 }
@@ -97,6 +100,50 @@ export async function uploadDocuments(pid: string, files: File[], docStatus = "s
   for (const f of files) fd.append("files", f);
   fd.append("doc_status", docStatus);
   return apiFetch<DocumentItem[]>(`/projects/${pid}/documents/upload`, { method: "POST", body: fd });
+}
+
+export function uploadDocumentsWithProgress(
+  pid: string,
+  files: File[],
+  options: {
+    docStatus?: string;
+    roadSection?: string;
+    packageName?: string;
+    onProgress?: (pct: number) => void;
+  } = {}
+): Promise<DocumentItem[]> {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    for (const f of files) fd.append("files", f);
+    fd.append("doc_status", options.docStatus ?? "submitted");
+    if (options.roadSection?.trim()) fd.append("road_section", options.roadSection.trim());
+    if (options.packageName?.trim()) fd.append("package_name", options.packageName.trim());
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/projects/${pid}/documents/upload`);
+    xhr.withCredentials = true;
+    const token = getStoredToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && options.onProgress) {
+        options.onProgress(Math.round((evt.loaded / evt.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText) as DocumentItem[]);
+        } catch {
+          reject(new Error("Invalid JSON response from upload endpoint"));
+        }
+      } else {
+        reject(new Error(xhr.responseText || `Upload failed with HTTP ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error during encrypted document upload"));
+    xhr.send(fd);
+  });
 }
 
 export async function overrideAuthority(

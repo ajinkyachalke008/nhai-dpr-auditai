@@ -8,6 +8,16 @@ import { DisambiguationQueue } from "@/components/DisambiguationQueue";
 import { EvidenceInspectorPdfJs } from "@/components/EvidenceInspectorPdfJs";
 import { FindingStatusPanel } from "@/components/FindingStatusPanel";
 import {
+  IconAlertTriangle,
+  IconCheckCircle,
+  IconFileCheck,
+  IconFolder,
+  IconSearchDoc,
+  IconShieldCheck,
+  IconSliders,
+} from "@/components/ui/Icons";
+import { AnimatedNumber, SeverityBadge, StatusBadge } from "@/components/ui/MotionPrimitives";
+import {
   exportUrl,
   getCompleteness,
   getCorridor,
@@ -31,7 +41,6 @@ import type {
   EvaluationResponse,
   FindingItem,
   ProjectDashboard,
-  ProjectItem,
   SignoffSeal,
   UncertainMatchItem,
 } from "@/lib/types";
@@ -46,9 +55,7 @@ type ConsoleTab =
   | "export";
 
 interface UnifiedAuditConsoleProps {
-  projects: ProjectItem[];
   activeProjectId: string;
-  onSelectProject?: (projectId: string) => void;
 }
 
 function fmtKm(metres: number | null | undefined): string {
@@ -62,11 +69,9 @@ function fmtInr(val: number | null | undefined): string {
   return `Rs ${val.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
-export function UnifiedAuditConsole({
-  projects,
-  activeProjectId,
-  onSelectProject,
-}: UnifiedAuditConsoleProps) {
+const SEV_ORDER: Record<string, number> = { Critical: 0, Major: 1, Minor: 2, Advisory: 3 };
+
+export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProps) {
   const [tab, setTab] = useState<ConsoleTab>("observations");
   const [dash, setDash] = useState<ProjectDashboard | null>(null);
   const [findings, setFindings] = useState<FindingItem[]>([]);
@@ -78,6 +83,9 @@ export function UnifiedAuditConsole({
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [evalData, setEvalData] = useState<EvaluationResponse | null>(null);
   const [sevFilter, setSevFilter] = useState<string>("ALL");
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [sortBy, setSortBy] = useState<"severity" | "chainage" | "rule">("severity");
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [showAll24, setShowAll24] = useState<boolean>(false);
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +114,7 @@ export function UnifiedAuditConsole({
       setLogs(lg);
       setSelectedFindingId((prev) => (prev && f.some((x) => x.finding_id === prev) ? prev : f[0]?.finding_id ?? null));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load console data");
+      setError(err instanceof Error ? err.message : "Failed to load DPR console telemetry");
     }
   }, [activeProjectId]);
 
@@ -124,13 +132,43 @@ export function UnifiedAuditConsole({
     [coreOutcomes]
   );
 
-  const shownFindings = useMemo(
-    () => findings.filter((f) => (sevFilter === "ALL" ? true : f.severity === sevFilter)),
-    [findings, sevFilter]
-  );
+  const shownFindings = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return findings
+      .filter((f) => (sevFilter === "ALL" ? true : f.severity === sevFilter))
+      .filter(
+        (f) =>
+          !q ||
+          f.title.toLowerCase().includes(q) ||
+          f.finding_text.toLowerCase().includes(q) ||
+          f.rule_id.toLowerCase().includes(q)
+      )
+      .slice()
+      .sort((a, b) => {
+        if (sortBy === "chainage") {
+          return (a.chainage_m ?? 9e9) - (b.chainage_m ?? 9e9);
+        }
+        if (sortBy === "rule") {
+          return a.rule_id.localeCompare(b.rule_id);
+        }
+        return (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9);
+      });
+  }, [findings, sevFilter, searchTerm, sortBy]);
 
   const activeFinding =
     findings.find((f) => f.finding_id === selectedFindingId) ?? findings[0] ?? null;
+
+  const manualPendingCount = useMemo(
+    () =>
+      findings.filter((f) =>
+        ["Needs manual verification", "Potential discrepancy", "Not verifiable"].includes(f.status)
+      ).length,
+    [findings]
+  );
+  const officerFinalizedCount = useMemo(
+    () => findings.filter((f) => f.status === "Accepted" || f.status === "Rejected").length,
+    [findings]
+  );
 
   const harness = evalData?.synthetic_harness_isolated as
     | {
@@ -210,476 +248,649 @@ export function UnifiedAuditConsole({
   const cmp = dash?.compared_summary ?? {};
   const sevs = dash?.severity_counts ?? {};
   const displayedRules = showAll24 ? dash?.rule_outcomes ?? [] : coreOutcomes;
+  const minorAdvisoryTotal = (sevs.Minor ?? 0) + (sevs.Advisory ?? 0);
 
   return (
-    <div className="space-y-5">
-      {/* NIRIKSHAK-aligned Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-3">
-        <div>
-          <div className="flex flex-wrap items-baseline gap-3">
-            <span className="text-2xl font-extrabold tracking-tight text-[#1F3864]">DPR-AuditAI</span>
-            <span className="text-sm italic text-slate-600">Every observation, with its evidence.</span>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Automated DPR review console · deterministic rule engine · officer-in-the-loop · Zero external AI egress
-          </p>
-        </div>
-        {projects.length > 0 && onSelectProject && (
-          <div className="flex items-center gap-2 text-xs">
-            <label className="font-semibold text-slate-600">Active Bundle:</label>
-            <select
-              aria-label="Active DPR Project"
-              value={activeProjectId}
-              onChange={(e) => onSelectProject(e.target.value)}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-[#1F3864]"
-            >
-              {projects.map((p) => (
-                <option key={p.project_id} value={p.project_id}>
-                  {p.code} — {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
+    <div className="dpr-enter space-y-6">
       {error && (
-        <div className="rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>
+        <div role="alert" className="rounded-lg border border-[#DC3545]/30 bg-red-50 p-3 text-xs font-medium text-[#DC3545]">
+          {error}
+        </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Sidebar mirroring NIRIKSHAK metadata rail */}
-        <aside className="space-y-4 lg:col-span-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <div className="text-[11px] font-semibold uppercase text-slate-500">Documents</div>
-              <div className="mt-1 text-2xl font-bold text-[#1F3864]">{dash?.documents_count ?? 0}</div>
+      {/* 7-Metric Engineering KPI Strip (explicit denominators + click navigation) */}
+      <section aria-label="Verification KPIs" className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+        <button
+          type="button"
+          onClick={() => setTab("completeness")}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2864A6]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Documents</span>
+            <IconFolder className="h-3.5 w-3.5 text-[#2864A6]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
+            <AnimatedNumber value={dash?.documents_count ?? 0} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">Uploaded & vaulted</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("completeness")}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2864A6]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Pages Indexed</span>
+            <IconFileCheck className="h-3.5 w-3.5 text-[#2864A6]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
+            <AnimatedNumber value={dash?.pages_indexed ?? 0} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">OCR / Native parsed</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("coverage")}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2864A6]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Checks Executed</span>
+            <IconSliders className="h-3.5 w-3.5 text-[#142D4F]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
+            <AnimatedNumber value={coreOutcomes.length || 19} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">
+            Core ({dash?.checks_run ?? 24} incl. X-Doc)
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTab("coverage")}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#16835D]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Checks Passed</span>
+            <IconCheckCircle className="h-3.5 w-3.5 text-[#16835D]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#16835D]">
+            <AnimatedNumber value={corePassedCount} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">
+            of {coreOutcomes.length || 19} core ({dash?.checks_passed ?? 0}/{dash?.checks_run ?? 24} total)
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSevFilter("Critical");
+            setTab("observations");
+          }}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#DC3545]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Critical</span>
+            <IconAlertTriangle className="h-3.5 w-3.5 text-[#DC3545]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#DC3545]">
+            <AnimatedNumber value={sevs.Critical ?? 0} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">Immediate compliance</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSevFilter("Major");
+            setTab("observations");
+          }}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#D97706]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Major</span>
+            <IconAlertTriangle className="h-3.5 w-3.5 text-[#D97706]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#D97706]">
+            <AnimatedNumber value={sevs.Major ?? 0} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">Engineering discrepancy</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSevFilter("ALL");
+            setTab("observations");
+          }}
+          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2563EB]/50 hover:shadow-xs"
+        >
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            <span>Minor / Advisory</span>
+            <IconShieldCheck className="h-3.5 w-3.5 text-[#2563EB]" />
+          </div>
+          <div className="mt-1.5 text-2xl font-bold text-[#2563EB]">
+            <AnimatedNumber value={minorAdvisoryTotal} />
+          </div>
+          <div className="text-[11px] text-[#64748B]">
+            {sevs.Minor ?? 0} Minor · {sevs.Advisory ?? 0} Advisory
+          </div>
+        </button>
+      </section>
+
+      {/* Project Summary + Review Progress Split Row */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#142D4F]">
+                Project Engineering Summary — {dash?.project.code ?? "-"}
+              </h2>
+              <p className="text-xs text-[#64748B]">{dash?.project.name ?? ""}</p>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <div className="text-[11px] font-semibold uppercase text-slate-500">Pages indexed</div>
-              <div className="mt-1 text-2xl font-bold text-[#1F3864]">{dash?.pages_indexed ?? 0}</div>
-            </div>
+            <span className="rounded bg-[#142D4F]/10 px-2.5 py-0.5 text-xs font-bold text-[#142D4F]">
+              {dash?.project.project_type ?? "HAM"} · {(dash?.project.lane_upgrade ?? "").replace(/_/g, " ")}
+            </span>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-4 text-xs">
-            <div className="font-bold text-[#1F3864]">Project</div>
-            <div className="mt-2 space-y-1 text-slate-700">
-              <div>
-                <span className="font-semibold">Code:</span> {dash?.project.code ?? "-"} ({dash?.project.project_type ?? "HAM"})
-              </div>
-              <div>
-                <span className="font-semibold">Design:</span> {fmtKm(dash?.project.design_start_m)} -&gt;{" "}
-                {fmtKm(dash?.project.design_end_m)}
-              </div>
-              {cmp.design_length_km !== null && cmp.design_length_km !== undefined && (
-                <div>
-                  <span className="font-semibold">Length:</span> {cmp.design_length_km.toFixed(3)} km
-                </div>
-              )}
-              {cmp.stated_length_km !== null && cmp.stated_length_km !== undefined && (
-                <div>
-                  <span className="font-semibold">Stated:</span> {cmp.stated_length_km.toFixed(3)} km
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white p-4 text-xs">
-            <div className="font-bold text-[#1F3864]">Review</div>
-            <div className="mt-2 space-y-1 text-slate-700">
-              <div>{dash?.observations_count ?? 0} observations</div>
-              <div>
-                {corePassedCount} checks passed of {coreOutcomes.length || 19} core
-              </div>
-              <div className="text-[11px] text-slate-500">
-                ({dash?.checks_passed ?? 0} of {dash?.checks_run ?? 24} incl. X-Doc/BOQ)
+          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Design Chainage</div>
+              <div className="mt-0.5 font-mono font-bold text-[#172B45]">
+                {fmtKm(dash?.project.design_start_m)} -&gt; {fmtKm(dash?.project.design_end_m)}
               </div>
             </div>
-            <p className="mt-3 border-t border-slate-100 pt-2 text-[11px] leading-relaxed text-slate-500">
-              Findings are machine-generated and require confirmation by the reviewing officer.
-            </p>
-          </div>
-        </aside>
-
-        {/* Main Right Console */}
-        <section className="space-y-5 lg:col-span-9">
-          {/* 5 KPI Bar */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Checks run</div>
-              <div className="mt-1 text-2xl font-bold text-[#1F3864]">{coreOutcomes.length || 19}</div>
-              <div className="text-[11px] text-slate-400">+{Math.max(0, (dash?.checks_run ?? 24) - (coreOutcomes.length || 19))} X-Doc/BOQ</div>
+            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Design Length</div>
+              <div className="mt-0.5 font-mono font-bold text-[#172B45]">
+                {cmp.design_length_km !== null && cmp.design_length_km !== undefined
+                  ? `${cmp.design_length_km.toFixed(3)} km`
+                  : "N/A"}
+              </div>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Checks passed</div>
-              <div className="mt-1 text-2xl font-bold text-[#1E7B34]">{corePassedCount}</div>
-              <div className="text-[11px] text-slate-400">{dash?.checks_passed ?? 0} of {dash?.checks_run ?? 24} total</div>
+            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Stated Length</div>
+              <div className="mt-0.5 font-mono font-bold text-[#172B45]">
+                {cmp.stated_length_km !== null && cmp.stated_length_km !== undefined
+                  ? `${cmp.stated_length_km.toFixed(3)} km`
+                  : "N/A"}
+              </div>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Critical</div>
-              <div className="mt-1 text-2xl font-bold text-[#C00000]">{sevs.Critical ?? 0}</div>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Major</div>
-              <div className="mt-1 text-2xl font-bold text-[#C55A11]">{sevs.Major ?? 0}</div>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Minor / Advisory</div>
-              <div className="mt-1 text-2xl font-bold text-[#806000]">
-                {sevs.Minor ?? 0} / {sevs.Advisory ?? 0}
+            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+              <div className="text-[10px] font-semibold uppercase text-[#64748B]">Pipeline Status</div>
+              <div className="mt-0.5 font-semibold capitalize text-[#16835D]">
+                {dash?.latest_run?.status ?? "Ready"} ({dash?.latest_run?.progress_pct ?? 0}%)
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Unified NIRIKSHAK + DPR-AuditAI Tabs */}
-          <div className="flex flex-wrap gap-1 border-b border-slate-200">
-            {(
-              [
-                { id: "observations", label: "Observations" },
-                { id: "coverage", label: "Check coverage" },
-                { id: "accuracy", label: "Accuracy" },
-                { id: "corridor", label: "Corridor & KMZ" },
-                { id: "completeness", label: "Completeness & Linking" },
-                { id: "evidence", label: "Evidence Inspector" },
-                { id: "export", label: "Export & Seal" },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTab(t.id)}
-                className={`border-b-2 px-3.5 py-2 text-xs font-semibold transition ${
-                  tab === t.id
-                    ? "border-[#1F3864] text-[#1F3864]"
-                    : "border-transparent text-slate-600 hover:text-slate-900"
-                }`}
+        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#142D4F]">Officer Review Progress</h2>
+            <span className="text-[11px] font-semibold text-[#64748B]">
+              {officerFinalizedCount}/{findings.length} finalized
+            </span>
+          </div>
+          <div className="mt-3 space-y-2.5 text-xs">
+            <div>
+              <div className="flex justify-between text-[#64748B]">
+                <span>Rule Checks Passed (Core 19)</span>
+                <span className="font-semibold text-[#172B45]">
+                  {corePassedCount} / {coreOutcomes.length || 19}
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full bg-[#16835D] transition-[width] duration-300"
+                  style={{ width: `${((corePassedCount) / Math.max(1, coreOutcomes.length || 19)) * 100}%` }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[#64748B]">
+                <span>Findings Triage Completed</span>
+                <span className="font-semibold text-[#172B45]">
+                  {officerFinalizedCount} accepted/rejected · {manualPendingCount} pending
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full bg-[#2864A6] transition-[width] duration-300"
+                  style={{
+                    width: `${findings.length ? (officerFinalizedCount / findings.length) * 100 : 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Unified Workbench Tabs */}
+      <div role="tablist" aria-label="Audit Console Views" className="flex flex-wrap gap-1 border-b border-slate-200">
+        {(
+          [
+            { id: "observations", label: `Observations (${findings.length})` },
+            { id: "coverage", label: `Check Coverage (${coreOutcomes.length || 19} Core / ${dash?.checks_run ?? 24} Total)` },
+            { id: "accuracy", label: "Accuracy Benchmark" },
+            { id: "corridor", label: "Corridor SLD & KMZ" },
+            { id: "completeness", label: "Completeness & Disambiguation" },
+            { id: "evidence", label: "Evidence Inspector" },
+            { id: "export", label: "Export & Audit Trail" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`border-b-2 px-3.5 py-2.5 text-xs font-semibold transition duration-150 ${
+              tab === t.id
+                ? "border-[#2864A6] bg-white text-[#142D4F]"
+                : "border-transparent text-[#64748B] hover:text-[#172B45]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "observations" && (
+        <div className="dpr-enter space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {["ALL", "Critical", "Major", "Minor", "Advisory"].map((sv) => (
+                <button
+                  key={sv}
+                  type="button"
+                  onClick={() => setSevFilter(sv)}
+                  className={`rounded-md px-3 py-1 font-semibold transition ${
+                    sevFilter === sv
+                      ? "bg-[#142D4F] text-white"
+                      : "border border-slate-200 bg-[#F4F7FB] text-[#64748B] hover:text-[#172B45]"
+                  }`}
+                >
+                  {sv === "ALL" ? `All (${findings.length})` : `${sv} (${sevs[sv] ?? 0})`}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="relative">
+                <IconSearchDoc className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  aria-label="Search observations"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search rule, title, text..."
+                  className="rounded-md border border-slate-200 pl-8 pr-3 py-1 text-xs focus:border-[#2864A6] focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Sort observations"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "severity" | "chainage" | "rule")}
+                className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium"
               >
-                {t.label}
-              </button>
-            ))}
+                <option value="severity">Sort: Severity</option>
+                <option value="chainage">Sort: Chainage</option>
+                <option value="rule">Sort: Rule ID</option>
+              </select>
+            </div>
           </div>
 
-          {tab === "observations" && (
+          {shownFindings.length === 0 ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-6 text-center text-xs text-[#64748B]">
+              No observations match the selected filter or search query.
+            </div>
+          ) : (
             <div className="space-y-3">
-              <div className="flex flex-wrap gap-2 text-xs">
-                {["ALL", "Critical", "Major", "Minor", "Advisory"].map((sv) => (
-                  <button
-                    key={sv}
-                    type="button"
-                    onClick={() => setSevFilter(sv)}
-                    className={`rounded-full px-3 py-1 font-semibold ${
-                      sevFilter === sv
-                        ? "bg-[#1F3864] text-white"
-                        : "border border-slate-300 bg-white text-slate-700"
-                    }`}
+              {shownFindings.map((f) => {
+                const isExpanded = !!expandedIds[f.finding_id];
+                const sourceDocs = Array.from(
+                  new Set((f.evidence_json || []).map((e) => e.document_name).filter(Boolean))
+                );
+                return (
+                  <article
+                    key={f.finding_id}
+                    className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300"
                   >
-                    {sv === "ALL" ? `All (${findings.length})` : sv}
-                  </button>
-                ))}
-              </div>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SeverityBadge severity={f.severity} />
+                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-[#142D4F]">
+                            {f.rule_id}
+                          </span>
+                          <StatusBadge status={f.status} />
+                          {f.chainage_m !== null && (
+                            <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#2864A6]">
+                              Km {fmtKm(f.chainage_m)}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm font-bold text-[#172B45]">{f.title}</h3>
+                      </div>
 
-              {shownFindings.length === 0 ? (
-                <div className="rounded-lg border border-slate-200 bg-white p-5 text-xs text-slate-500">
-                  No observations match the selected filter.
-                </div>
-              ) : (
-                shownFindings.map((f) => (
-                  <div key={f.finding_id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-bold uppercase text-[#1F3864]">
-                          {f.severity}
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">{f.title}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                        <span className="font-mono font-semibold text-[#1F3864]">{f.rule_id}</span>
-                        <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-[#1F3864]">
-                          {f.status}
-                        </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedIds((prev) => ({ ...prev, [f.finding_id]: !prev[f.finding_id] }))
+                          }
+                          className="rounded border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+                        >
+                          {isExpanded ? "Hide Details" : "Details"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedFindingId(f.finding_id);
+                            setTab("evidence");
+                          }}
+                          className="rounded bg-[#142D4F] px-3 py-1 text-xs font-bold text-white transition hover:bg-[#2864A6]"
+                        >
+                          Open Evidence -&gt;
+                        </button>
                       </div>
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-700">{f.finding_text}</p>
-                    {f.code_ref && (
-                      <p className="mt-1.5 text-xs text-slate-600">
-                        <span className="font-semibold">Requirement:</span> {f.code_ref}
-                      </p>
-                    )}
-                    {f.suggested_action && (
-                      <p className="mt-1 rounded bg-blue-50/70 p-2 text-xs text-[#1F3864]">
-                        <span className="font-semibold">Suggested action:</span> {f.suggested_action}
-                      </p>
-                    )}
-                    <div className="mt-2.5 flex items-center justify-between text-xs">
-                      <span className="text-slate-500">
-                        Evidence refs: {(f.evidence_json || []).length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedFindingId(f.finding_id);
-                          setTab("evidence");
-                        }}
-                        className="rounded bg-[#1F3864] px-3 py-1 font-semibold text-white hover:bg-[#162848]"
-                      >
-                        Open PDF.js Proof -&gt;
-                      </button>
+
+                    <p className="mt-2 text-xs leading-relaxed text-[#172B45]/90">{f.finding_text}</p>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-4 text-[11px] text-[#64748B]">
+                      <span>Source(s): {sourceDocs.join(", ") || "Summary record"}</span>
+                      <span>Evidence refs: {(f.evidence_json || []).length}</span>
                     </div>
-                  </div>
-                ))
-              )}
+
+                    {isExpanded && (
+                      <div className="dpr-enter mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs">
+                        {f.code_ref && (
+                          <div>
+                            <span className="font-semibold text-[#142D4F]">Code / Requirement:</span>{" "}
+                            <span className="text-[#172B45]">{f.code_ref}</span>
+                          </div>
+                        )}
+                        {f.suggested_action && (
+                          <div className="rounded-md bg-[#F4F7FB] p-2.5 text-[#142D4F]">
+                            <span className="font-semibold">Suggested Action:</span> {f.suggested_action}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
+        </div>
+      )}
 
-          {tab === "coverage" && (
-            <div className="space-y-5">
-              <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs text-slate-600">
-                    Showing{" "}
-                    <span className="font-bold text-[#1F3864]">
-                      {showAll24 ? `${dash?.checks_run ?? 24} Full Rules` : `${coreOutcomes.length || 19} Core Checks (R001–R019)`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAll24((v) => !v)}
-                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    {showAll24 ? "Show 19 Core Rules Only" : `Include +${Math.max(0, (dash?.checks_run ?? 24) - (coreOutcomes.length || 19))} X-Doc / BOQ Rules`}
-                  </button>
+      {tab === "coverage" && (
+        <div className="dpr-enter space-y-5">
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-[#64748B]">
+                Displaying{" "}
+                <span className="font-bold text-[#142D4F]">
+                  {showAll24 ? `${dash?.checks_run ?? 24} Full Rules` : `${coreOutcomes.length || 19} Core Engineering Checks (R001–R019)`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAll24((v) => !v)}
+                className="rounded border border-slate-300 px-3 py-1 text-xs font-semibold text-[#142D4F] hover:bg-slate-50"
+              >
+                {showAll24
+                  ? "Show 19 Core Checks Only"
+                  : `Show All ${dash?.checks_run ?? 24} Rules (incl. X-Doc & BOQ)`}
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 uppercase text-[#64748B]">
+                    <th className="py-2 pr-3">Rule</th>
+                    <th className="py-2 pr-3">Canonical ID</th>
+                    <th className="py-2 pr-3">Engine</th>
+                    <th className="py-2 pr-3">Verification Check</th>
+                    <th className="py-2 pr-3">Standard / Clause</th>
+                    <th className="py-2">Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayedRules.map((r) => (
+                    <tr key={r.rule_id} className="border-b border-slate-100">
+                      <td className="py-2 pr-3 font-mono font-bold text-[#142D4F]">
+                        {r.legacy_rule_id ?? "-"}
+                      </td>
+                      <td className="py-2 pr-3 font-mono text-[#64748B]">{r.rule_id}</td>
+                      <td className="py-2 pr-3 font-semibold">{r.engine}</td>
+                      <td className="py-2 pr-3 text-[#172B45]">{r.title}</td>
+                      <td className="py-2 pr-3 text-[#64748B]">
+                        {r.standard} ({r.clause})
+                      </td>
+                      <td className="py-2">
+                        {r.passed ? (
+                          <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-[#16835D]">
+                            pass
+                          </span>
+                        ) : (
+                          <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-[#B45309]">
+                            {r.observations_count} finding(s)
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+            <h3 className="text-sm font-bold text-[#142D4F]">What Was Actually Compared</h3>
+            <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+              <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
+                <div className="text-[#64748B]">Structures Extracted</div>
+                <div className="mt-1 text-lg font-bold text-[#142D4F]">
+                  {(cmp.structures_design_count ?? 0) + (cmp.structures_existing_count ?? 0)}
                 </div>
-                <div className="overflow-x-auto">
+              </div>
+              <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
+                <div className="text-[#64748B]">Horizontal Curves</div>
+                <div className="mt-1 text-lg font-bold text-[#142D4F]">{cmp.hcurves_count ?? 0}</div>
+              </div>
+              <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
+                <div className="text-[#64748B]">Vertical Curves</div>
+                <div className="mt-1 text-lg font-bold text-[#142D4F]">{cmp.vcurves_count ?? 0}</div>
+              </div>
+              <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
+                <div className="text-[#64748B]">Civil Cost Verified</div>
+                <div className="mt-1 text-sm font-bold text-[#172B45]">{fmtInr(cmp.civil_cost_inr)}</div>
+              </div>
+              <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
+                <div className="text-[#64748B]">Labour Cess (1.00%)</div>
+                <div className="mt-1 text-sm font-bold text-[#172B45]">{fmtInr(cmp.labour_cess_inr)}</div>
+              </div>
+              <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
+                <div className="text-[#64748B]">GST Base Verification</div>
+                <div className="mt-1 text-sm font-bold text-[#172B45]">{fmtInr(cmp.gst_inr)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "accuracy" && (
+        <div className="dpr-enter space-y-4">
+          {harness && (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#142D4F]">
+                  Synthetic Defect-Injection Benchmark ({harness.detected ?? 0}/{harness.injected ?? 0} Detected)
+                </h3>
+                <div className="flex gap-2 text-xs font-semibold">
+                  <span className="rounded bg-emerald-100 px-2.5 py-0.5 text-[#16835D]">
+                    Recall: {((harness.recall ?? 0) * 100).toFixed(0)}%
+                  </span>
+                  <span className="rounded bg-emerald-100 px-2.5 py-0.5 text-[#16835D]">
+                    Precision: {((harness.precision ?? 0) * 100).toFixed(0)}%
+                  </span>
+                </div>
+              </div>
+              {harness.cases && (
+                <div className="mt-3 overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 uppercase text-slate-500">
-                        <th className="py-2 pr-3">Rule</th>
-                        <th className="py-2 pr-3">Canonical ID</th>
-                        <th className="py-2 pr-3">Engine</th>
-                        <th className="py-2 pr-3">Check</th>
-                        <th className="py-2">Result</th>
+                      <tr className="border-b border-slate-200 uppercase text-[#64748B]">
+                        <th className="py-2">Injected Fault</th>
+                        <th className="py-2">Target Rule</th>
+                        <th className="py-2">Verdict</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {displayedRules.map((r) => (
-                        <tr key={r.rule_id} className="border-b border-slate-100">
-                          <td className="py-2 pr-3 font-mono font-bold text-[#1F3864]">
-                            {r.legacy_rule_id ?? "-"}
-                          </td>
-                          <td className="py-2 pr-3 font-mono text-slate-500">{r.rule_id}</td>
-                          <td className="py-2 pr-3 font-semibold">{r.engine}</td>
-                          <td className="py-2 pr-3 text-slate-900">{r.title}</td>
-                          <td className="py-2">
-                            {r.passed ? (
-                              <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
-                                pass
-                              </span>
-                            ) : (
-                              <span className="rounded bg-orange-100 px-2 py-0.5 font-semibold text-orange-800">
-                                {r.observations_count} finding(s)
-                              </span>
-                            )}
+                      {harness.cases.map((c) => (
+                        <tr key={c.key} className="border-b border-slate-100">
+                          <td className="py-1.5 text-[#172B45]">{c.description}</td>
+                          <td className="py-1.5 font-mono font-semibold text-[#142D4F]">{c.target_rule}</td>
+                          <td className="py-1.5 font-semibold text-[#16835D]">
+                            {c.clean ? "PASS (0 collateral)" : "FAIL"}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-                <h3 className="text-sm font-bold text-[#1F3864]">What was actually compared</h3>
-                <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-                  <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                    <div className="text-slate-500">Structures extracted</div>
-                    <div className="mt-1 text-lg font-bold text-[#1F3864]">
-                      {(cmp.structures_design_count ?? 0) + (cmp.structures_existing_count ?? 0)}
-                    </div>
-                  </div>
-                  <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                    <div className="text-slate-500">Horizontal curves</div>
-                    <div className="mt-1 text-lg font-bold text-[#1F3864]">{cmp.hcurves_count ?? 0}</div>
-                  </div>
-                  <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                    <div className="text-slate-500">Vertical curves</div>
-                    <div className="mt-1 text-lg font-bold text-[#1F3864]">{cmp.vcurves_count ?? 0}</div>
-                  </div>
-                  <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                    <div className="text-slate-500">Civil Cost Verified</div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">{fmtInr(cmp.civil_cost_inr)}</div>
-                  </div>
-                  <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                    <div className="text-slate-500">Labour Cess (1.00%)</div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">{fmtInr(cmp.labour_cess_inr)}</div>
-                  </div>
-                  <div className="rounded border border-slate-200 bg-slate-50 p-3">
-                    <div className="text-slate-500">GST (18.00%)</div>
-                    <div className="mt-1 text-sm font-bold text-slate-900">{fmtInr(cmp.gst_inr)}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {tab === "accuracy" && (
-            <div className="space-y-4">
-              {harness && (
-                <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#1F3864]">
-                      Injected-Defect Benchmark ({harness.detected ?? 0}/{harness.injected ?? 0} Detected)
-                    </h3>
-                    <div className="flex gap-2 text-xs font-semibold">
-                      <span className="rounded bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
-                        Recall: {((harness.recall ?? 0) * 100).toFixed(0)}%
-                      </span>
-                      <span className="rounded bg-emerald-100 px-2.5 py-0.5 text-emerald-800">
-                        Precision: {((harness.precision ?? 0) * 100).toFixed(0)}%
-                      </span>
-                    </div>
-                  </div>
-                  {harness.cases && (
-                    <table className="mt-3 w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 uppercase text-slate-500">
-                          <th className="py-2">Injected Defect</th>
-                          <th className="py-2">Target</th>
-                          <th className="py-2">Verdict</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {harness.cases.map((c) => (
-                          <tr key={c.key} className="border-b border-slate-100">
-                            <td className="py-1.5 text-slate-800">{c.description}</td>
-                            <td className="py-1.5 font-mono font-semibold text-[#1F3864]">{c.target_rule}</td>
-                            <td className="py-1.5 font-semibold text-emerald-700">
-                              {c.clean ? "PASS (0 collateral)" : "FAIL"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              )}
-
-              {gt?.verified_end_to_end && (
-                <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs text-xs">
-                  <h3 className="text-sm font-bold text-[#1F3864]">Isolated Ground-Truth Suite (TEST-001..TEST-005)</h3>
-                  <div className="mt-2 flex flex-wrap gap-4 font-semibold">
-                    <span>Precision: {((gt.verified_end_to_end.precision ?? 0) * 100).toFixed(1)}%</span>
-                    <span>Recall: {((gt.verified_end_to_end.recall ?? 0) * 100).toFixed(1)}%</span>
-                    <span>F1: {((gt.verified_end_to_end.f1 ?? 0) * 100).toFixed(1)}%</span>
-                    <span>Evidence Rate: {((gt.verified_end_to_end.evidence_verification_rate ?? 0) * 100).toFixed(1)}%</span>
-                  </div>
-                </div>
               )}
             </div>
           )}
 
-          {tab === "corridor" && corridor && (
-            <CorridorStripViewer projectId={activeProjectId} corridor={corridor} />
-          )}
-
-          {tab === "completeness" && (
-            <div className="space-y-5">
-              <CompletenessMatrix
-                checks={checks}
-                documents={docs}
-                userRole={dash?.effective_role ?? "auditor"}
-                onOverrideAuthority={(did) => void handleOverrideDoc(did)}
-              />
-              <DisambiguationQueue
-                items={disambig}
-                userRole={dash?.effective_role ?? "auditor"}
-                onResolve={handleResolveDisambig}
-              />
-            </div>
-          )}
-
-          {tab === "evidence" && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="space-y-2 lg:col-span-4">
-                {findings.map((f) => (
-                  <button
-                    key={f.finding_id}
-                    type="button"
-                    onClick={() => setSelectedFindingId(f.finding_id)}
-                    className={`w-full rounded-lg border p-2.5 text-left text-xs ${
-                      f.finding_id === activeFinding?.finding_id
-                        ? "border-[#1F3864] bg-blue-50/50"
-                        : "border-slate-200 bg-white"
-                    }`}
-                  >
-                    <div className="font-mono font-bold text-[#1F3864]">{f.rule_id} · {f.severity}</div>
-                    <div className="mt-0.5 font-semibold text-slate-900">{f.title}</div>
-                  </button>
-                ))}
-              </div>
-              <div className="space-y-4 lg:col-span-8">
-                {activeFinding && (
-                  <>
-                    <FindingStatusPanel
-                      finding={activeFinding}
-                      userRole={dash?.effective_role ?? "auditor"}
-                      onTransition={handleTransition}
-                    />
-                    <EvidenceInspectorPdfJs
-                      projectId={activeProjectId}
-                      finding={activeFinding}
-                      documents={docs}
-                    />
-                  </>
-                )}
+          {gt?.verified_end_to_end && (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs text-xs">
+              <h3 className="text-sm font-bold text-[#142D4F]">Isolated Ground-Truth Benchmark (TEST-001..TEST-005)</h3>
+              <div className="mt-2 flex flex-wrap gap-4 font-semibold text-[#172B45]">
+                <span>Precision: {((gt.verified_end_to_end.precision ?? 0) * 100).toFixed(1)}%</span>
+                <span>Recall: {((gt.verified_end_to_end.recall ?? 0) * 100).toFixed(1)}%</span>
+                <span>F1: {((gt.verified_end_to_end.f1 ?? 0) * 100).toFixed(1)}%</span>
+                <span>Evidence Verification Rate: {((gt.verified_end_to_end.evidence_verification_rate ?? 0) * 100).toFixed(1)}%</span>
               </div>
             </div>
           )}
+        </div>
+      )}
 
-          {tab === "export" && (
-            <div className="space-y-4">
-              <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#1F3864]">Review Memorandum & SHA-256 Seal</h3>
-                    <p className="text-xs text-slate-600">
-                      DOCX & PDF embed cropped PDF proof images + officer sign-off hash.
-                    </p>
-                  </div>
-                  {seal && (
-                    <span
-                      className={`rounded-full px-3 py-0.5 text-xs font-bold ${
-                        seal.seal_state === "SEAL_VERIFIED"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-amber-100 text-amber-800"
-                      }`}
-                    >
-                      {seal.seal_state}
-                    </span>
-                  )}
+      {tab === "corridor" && corridor && (
+        <div className="dpr-enter">
+          <CorridorStripViewer projectId={activeProjectId} corridor={corridor} />
+        </div>
+      )}
+
+      {tab === "completeness" && (
+        <div className="dpr-enter space-y-5">
+          <CompletenessMatrix
+            checks={checks}
+            documents={docs}
+            userRole={dash?.effective_role ?? "auditor"}
+            onOverrideAuthority={(did) => void handleOverrideDoc(did)}
+          />
+          <DisambiguationQueue
+            items={disambig}
+            userRole={dash?.effective_role ?? "auditor"}
+            onResolve={handleResolveDisambig}
+          />
+        </div>
+      )}
+
+      {tab === "evidence" && (
+        <div className="dpr-enter grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="space-y-2 lg:col-span-4">
+            {findings.map((f) => (
+              <button
+                key={f.finding_id}
+                type="button"
+                onClick={() => setSelectedFindingId(f.finding_id)}
+                className={`w-full rounded-lg border p-3 text-left text-xs transition ${
+                  f.finding_id === activeFinding?.finding_id
+                    ? "border-[#2864A6] bg-blue-50/50 shadow-2xs"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-[#142D4F]">{f.rule_id}</span>
+                  <SeverityBadge severity={f.severity} />
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {(["docx", "xlsx", "pdf", "json", "md"] as const).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => void handleDownload(fmt)}
-                      className="rounded bg-[#1F3864] px-3 py-1.5 text-xs font-semibold uppercase text-white hover:bg-[#162848]"
-                    >
-                      Download .{fmt}
-                    </button>
-                  ))}
-                </div>
-                {seal && (
-                  <p className="mt-3 break-all font-mono text-[11px] text-slate-500">
-                    SHA-256: {seal.seal_sha256}
-                  </p>
-                )}
-              </section>
-              <AuditTrailTable logs={logs} />
+                <div className="mt-1 font-semibold text-[#172B45]">{f.title}</div>
+                <div className="mt-1 text-[11px] text-[#64748B]">{f.status}</div>
+              </button>
+            ))}
+          </div>
+          <div className="space-y-4 lg:col-span-8">
+            {activeFinding && (
+              <>
+                <FindingStatusPanel
+                  finding={activeFinding}
+                  userRole={dash?.effective_role ?? "auditor"}
+                  onTransition={handleTransition}
+                />
+                <EvidenceInspectorPdfJs
+                  projectId={activeProjectId}
+                  finding={activeFinding}
+                  documents={docs}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "export" && (
+        <div className="dpr-enter space-y-5">
+          <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#142D4F]">Review Memorandum & Cryptographic Sign-Off Seal</h3>
+                <p className="text-xs text-[#64748B]">
+                  DOCX & PDF reports embed highlighted proof crops alongside authoritative document hashes.
+                </p>
+              </div>
+              {seal && (
+                <span
+                  className={`rounded-full px-3 py-0.5 text-xs font-bold ${
+                    seal.seal_state === "SEAL_VERIFIED"
+                      ? "bg-emerald-100 text-[#16835D]"
+                      : "bg-amber-100 text-[#B45309]"
+                  }`}
+                >
+                  {seal.seal_state}
+                </span>
+              )}
             </div>
-          )}
-        </section>
-      </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {(["docx", "xlsx", "pdf", "json", "md"] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() => void handleDownload(fmt)}
+                  className="rounded-md bg-[#142D4F] px-3.5 py-2 text-xs font-bold uppercase text-white transition hover:bg-[#2864A6]"
+                >
+                  Download .{fmt}
+                </button>
+              ))}
+            </div>
+            {seal && (
+              <p className="mt-3 break-all font-mono text-[11px] text-[#64748B]">
+                SHA-256 Seal: {seal.seal_sha256}
+              </p>
+            )}
+          </section>
+          <AuditTrailTable logs={logs} />
+        </div>
+      )}
     </div>
   );
 }

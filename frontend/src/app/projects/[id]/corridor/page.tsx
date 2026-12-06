@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { AppNav } from "@/components/AppNav";
+import { AppShell } from "@/components/AppShell";
 import { CorridorStripViewer } from "@/components/CorridorStripViewer";
 import { getCorridor } from "@/lib/api-client";
 import type { CorridorData } from "@/lib/types";
@@ -18,19 +18,23 @@ export default function CorridorPage({ params }: { params: Promise<{ id: string 
   }, [id]);
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC]">
-      <AppNav projectId={id} projectCode={corridor?.project_code} />
-      <main className="mx-auto max-w-7xl space-y-6 p-6">
-        {error && (
-          <div className="rounded border border-red-200 bg-red-50 p-4 text-xs text-red-700">{error}</div>
-        )}
-        {!error && !corridor && (
-          <div className="rounded border border-slate-200 bg-white p-6 text-xs text-slate-500">
-            Loading corridor telemetry...
-          </div>
-        )}
-        {corridor && <CorridorStripViewer projectId={id} corridor={corridor} />}
-      </main>
-    </div>
+    <AppShell
+      projectId={id}
+      projectCode={corridor?.project_code}
+      heading="Highway Corridor SLD & Alignment Map"
+      subtitle="Chainage Straight-Line Diagram plotting TCS gaps, structures, severity findings, and offline KMZ tracks."
+    >
+      {error && (
+        <div role="alert" className="rounded-lg border border-[#DC3545]/30 bg-red-50 p-4 text-xs text-[#DC3545]">
+          {error}
+        </div>
+      )}
+      {!error && !corridor && (
+        <div className="rounded-lg border border-slate-200 bg-white p-6 text-xs text-[#64748B]">
+          Loading highway corridor telemetry...
+        </div>
+      )}
+      {corridor && <CorridorStripViewer projectId={id} corridor={corridor} />}
+    </AppShell>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
-import { AppNav } from "@/components/AppNav";
+import { AppShell } from "@/components/AppShell";
 import { EvidenceInspectorPdfJs } from "@/components/EvidenceInspectorPdfJs";
 import { FindingStatusPanel } from "@/components/FindingStatusPanel";
+import { SeverityBadge } from "@/components/ui/MotionPrimitives";
 import {
   getProjectSummary,
   listDocuments,
@@ -30,7 +31,8 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
     setSummary(s);
     setFindings(f);
     setDocs(d);
-    const paramId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("findingId") : null;
+    const paramId =
+      typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("findingId") : null;
     if (paramId && !selectedId && f.some((x) => x.finding_id === paramId)) {
       setSelectedId(paramId);
     } else if (f[0] && (!selectedId || !f.some((x) => x.finding_id === selectedId))) {
@@ -50,79 +52,88 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC]">
-      <AppNav projectId={id} projectCode={summary?.project.code} />
-      <main className="mx-auto max-w-7xl space-y-4 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-lg font-bold text-[#1F3864]">Split-View Evidence Inspector</h1>
-          <div className="flex gap-2 text-xs">
-            {["", "A", "B", "C"].map((eng) => (
+    <AppShell
+      projectId={id}
+      projectCode={summary?.project.code}
+      heading="Split-View Evidence Inspector"
+      subtitle="Investigate rule findings side-by-side against decrypted source PDFs and record officer decisions."
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-medium text-[#64748B]">
+          Showing {findings.length} verified observation(s)
+        </div>
+        <div className="flex gap-2 text-xs">
+          {["", "A", "B", "C"].map((eng) => (
+            <button
+              key={eng || "all"}
+              type="button"
+              onClick={() => setEngineFilter(eng)}
+              className={`rounded-md px-3 py-1 font-semibold transition ${
+                engineFilter === eng
+                  ? "bg-[#142D4F] text-white"
+                  : "border border-slate-200 bg-white text-[#64748B] hover:text-[#172B45]"
+              }`}
+            >
+              {eng ? `Engine ${eng}` : "All Engines"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-2 lg:col-span-5">
+          {findings.length === 0 ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-[#64748B]">
+              No findings match the current filter.
+            </div>
+          ) : (
+            findings.map((f) => (
               <button
-                key={eng || "all"}
+                key={f.finding_id}
                 type="button"
-                onClick={() => setEngineFilter(eng)}
-                className={`rounded px-3 py-1 font-semibold ${
-                  engineFilter === eng ? "bg-[#1F3864] text-white" : "border border-slate-300 bg-white text-slate-700"
+                onClick={() => setSelectedId(f.finding_id)}
+                className={`w-full rounded-lg border p-3.5 text-left transition duration-150 ${
+                  f.finding_id === activeFinding?.finding_id
+                    ? "border-[#2864A6] bg-blue-50/50 shadow-xs"
+                    : "border-slate-200 bg-white hover:border-slate-300"
                 }`}
               >
-                {eng ? `Engine ${eng}` : "All Engines"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-2 lg:col-span-5">
-            {findings.length === 0 ? (
-              <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
-                No findings match the current filter.
-              </div>
-            ) : (
-              findings.map((f) => (
-                <button
-                  key={f.finding_id}
-                  type="button"
-                  onClick={() => setSelectedId(f.finding_id)}
-                  className={`w-full rounded-lg border p-3 text-left transition ${
-                    f.finding_id === activeFinding?.finding_id
-                      ? "border-[#1F3864] bg-blue-50/40"
-                      : "border-slate-200 bg-white hover:border-slate-300"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-bold text-[#1F3864]">{f.rule_id}</span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-bold text-[#142D4F]">{f.rule_id}</span>
+                  <div className="flex items-center gap-1.5">
+                    <SeverityBadge severity={f.severity} />
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-[#172B45]">
                       {f.status}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">{f.title}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {f.severity} · Engine {f.engine}
-                    {f.boq_classification ? ` · ${f.boq_classification}` : ""}
-                  </p>
-                </button>
-              ))
-            )}
-          </div>
-
-          <div className="space-y-4 lg:col-span-7">
-            {activeFinding && (
-              <>
-                <FindingStatusPanel
-                  finding={activeFinding}
-                  userRole={summary?.effective_role ?? "auditor"}
-                  onTransition={handleTransition}
-                />
-                <EvidenceInspectorPdfJs
-                  projectId={id}
-                  finding={activeFinding}
-                  documents={docs}
-                />
-              </>
-            )}
-          </div>
+                </div>
+                <p className="mt-1.5 text-sm font-semibold text-[#172B45]">{f.title}</p>
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  Engine {f.engine}
+                  {f.boq_classification ? ` · ${f.boq_classification}` : ""}
+                </p>
+              </button>
+            ))
+          )}
         </div>
-      </main>
-    </div>
+
+        <div className="space-y-4 lg:col-span-7">
+          {activeFinding && (
+            <div key={activeFinding.finding_id} className="dpr-enter space-y-4">
+              <FindingStatusPanel
+                finding={activeFinding}
+                userRole={summary?.effective_role ?? "auditor"}
+                onTransition={handleTransition}
+              />
+              <EvidenceInspectorPdfJs
+                projectId={id}
+                finding={activeFinding}
+                documents={docs}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </AppShell>
   );
 }

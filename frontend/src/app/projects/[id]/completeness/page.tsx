@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
-import { AppNav } from "@/components/AppNav";
+import { AppShell } from "@/components/AppShell";
 import { CompletenessMatrix } from "@/components/CompletenessMatrix";
 import {
   getCompleteness,
@@ -42,16 +42,18 @@ export default function CompletenessPage({ params }: { params: Promise<{ id: str
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC]">
-      <AppNav projectId={id} projectCode={summary?.project.code} />
-      <main className="mx-auto max-w-7xl p-6">
-        <CompletenessMatrix
-          checks={checks}
-          documents={docs}
-          userRole={summary?.effective_role ?? "auditor"}
-          onOverrideAuthority={handleOverride}
-        />
-      </main>
-    </div>
+    <AppShell
+      projectId={id}
+      projectCode={summary?.project.code}
+      heading="Completeness & Document Registry"
+      subtitle="Verify package completeness, track document revisions, and manage authoritative precedence."
+    >
+      <CompletenessMatrix
+        checks={checks}
+        documents={docs}
+        userRole={summary?.effective_role ?? "auditor"}
+        onOverrideAuthority={handleOverride}
+      />
+    </AppShell>
   );
 }

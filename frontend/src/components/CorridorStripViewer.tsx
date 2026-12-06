@@ -407,6 +407,7 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
               {kmzGeo.tracks.map((tr, i) => (
                 <polyline
                   key={`kmz-tr-${i}`}
+                  className="dpr-route-draw"
                   fill="none"
                   stroke="#38BDF8"
                   strokeWidth={2.5}
