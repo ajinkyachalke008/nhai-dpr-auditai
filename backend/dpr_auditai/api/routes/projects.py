@@ -293,8 +293,11 @@ async def get_project_corridor(
         }
         for s in structures
     ]
-    finding_pins = [
-        {
+    finding_pins = []
+    for f in findings:
+        ev0 = f.evidence_json[0] if isinstance(f.evidence_json, list) and f.evidence_json else {}
+        comp = ev0.get("comparison_pair", {}) if isinstance(ev0, dict) else {}
+        finding_pins.append({
             "finding_id": str(f.finding_id),
             "rule_id": f.rule_id,
             "engine": f.engine,
@@ -302,9 +305,9 @@ async def get_project_corridor(
             "status": f.status,
             "title": f.title,
             "chainage_m": f.chainage_m,
-        }
-        for f in findings
-    ]
+            "affected_ranges": comp.get("affected_ranges", []) if isinstance(comp, dict) else [],
+            "affected_chainages": comp.get("affected_chainages", []) if isinstance(comp, dict) else [],
+        })
 
     # Derive fallback extent if project extent wasn't populated yet
     all_ch: list[int] = [s.chainage_m for s in structures] + [
@@ -312,19 +315,32 @@ async def get_project_corridor(
     ]
     start_m = proj.design_start_m if proj.design_start_m is not None else (min(all_ch) if all_ch else 0)
     end_m = proj.design_end_m if proj.design_end_m is not None else (max(all_ch) if all_ch else 0)
+    raw_curves = corridor_meta.get("curves_summary") or {}
+    curves_summary = {
+        "total_hcurves": int(raw_curves.get("total_hcurves", 0) or 0),
+        "total_vcurves": int(raw_curves.get("total_vcurves", 0) or 0),
+        "flagged_curves": raw_curves.get("flagged_curves", []),
+        "hcurves": raw_curves.get("hcurves", []),
+        "vcurves": raw_curves.get("vcurves", []),
+        "k_values_table": raw_curves.get("k_values_table", {}),
+    }
 
     return {
         "project_id": str(proj.project_id),
         "project_code": proj.code,
         "extent": {"start_m": start_m, "end_m": end_m},
+        "existing_extent": corridor_meta.get("existing_extent"),
         "design_length_km": corridor_meta.get("design_length_km"),
         "stated_length_km": corridor_meta.get("stated_length_km"),
         "kmz_length_km": corridor_meta.get("kmz_length_km", 0.0),
         "tcs_intervals": corridor_meta.get("tcs_intervals", []),
         "tcs_gaps": corridor_meta.get("tcs_gaps", []),
+        "road_tables": corridor_meta.get("road_tables", []),
+        "clearance_spec": corridor_meta.get("clearance_spec", []),
+        "bypasses": corridor_meta.get("bypasses", []),
         "kmz_tracks": corridor_meta.get("kmz_tracks", []),
         "kmz_markers": corridor_meta.get("kmz_markers", []),
-        "curves_summary": corridor_meta.get("curves_summary", {"total_hcurves": 0, "total_vcurves": 0, "flagged_curves": []}),
+        "curves_summary": curves_summary,
         "structures": struct_points,
         "findings": finding_pins,
     }

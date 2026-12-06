@@ -237,4 +237,17 @@ async def test_corridor_endpoint_and_export_seal_api(tmp_path) -> None:
             assert seed_dash.status_code == 200
             assert seed_dash.json()["documents_count"] == 6
             assert seed_dash.json()["observations_count"] >= 6
+
+            seed_cor = await client.get(f"/api/v1/projects/{seed_pid}/corridor", headers=headers)
+            assert seed_cor.status_code == 200
+            sc = seed_cor.json()
+            assert sc["existing_extent"] == {"start_m": 116670, "end_m": 173025}
+            assert len(sc["tcs_intervals"]) == 10
+            assert sc["tcs_intervals"][0]["lane_config"] == "4-Lane"
+            assert len(sc["road_tables"]) == 6
+            assert len(sc["clearance_spec"]) == 3
+            assert len(sc["curves_summary"]["hcurves"]) == 10
+            assert len(sc["curves_summary"]["vcurves"]) == 10
+            assert sc["curves_summary"]["vcurves"][0]["chainage_m"] == 123500
+            assert any(f["chainage_m"] is not None for f in sc["findings"])
             assert isinstance(AuditRun.__tablename__, str)

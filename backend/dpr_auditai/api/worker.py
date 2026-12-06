@@ -10,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..config import Settings
+from ..core.nirikshak_bridge import ensure_nirikshak_on_path
+from ..core.spatial import normalise_side, parse_chainage
 from ..db.models import AuditRun, Document, Project
 from ..db.session import get_scoped_db
 from ..engines.engine_a import run_engine_a
@@ -29,6 +31,15 @@ from ..security import VaultService, record_audit_event
 from ..verifier.seven_point import EvidenceVerifier
 
 
+def _parse_optional_float(raw: Any) -> float | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return float(str(raw).strip().rstrip("mM "))
+    except ValueError:
+        return None
+
+
 def _build_corridor_telemetry(
     *,
     facts: Any,
@@ -37,27 +48,51 @@ def _build_corridor_telemetry(
     kmz_markers: list[dict[str, Any]],
     kmz_length_km: float,
 ) -> dict[str, Any]:
-    """Compute covered/gap TCS segments, sharp curve markers, and KMZ track telemetry."""
+    """Compute covered/gap TCS segments, road tables, curve envelopes, clearances, and KMZ telemetry."""
+    ensure_nirikshak_on_path()
+    from nirikshak.extract.bundle import _criterion
+
     extent = facts.design_extent
-    raw_intervals: list[tuple[int, int, str]] = []
+    existing_ext = getattr(facts, "existing_extent", None)
+    raw_intervals: list[tuple[int, int, str, dict[str, Any]]] = []
     for entry in getattr(facts, "tcs_entries", []) or []:
         s, e = min(entry.start, entry.end), max(entry.start, entry.end)
         if e > s:
-            raw_intervals.append((s, e, str(entry.tcs_no or entry.tcs_type or "TCS")))
+            raw_intervals.append((
+                s,
+                e,
+                str(entry.tcs_no or entry.tcs_type or "TCS"),
+                {
+                    "length_m": int(getattr(entry, "length_m", e - s) or (e - s)),
+                    "lane_config": str(getattr(entry, "lane_config", "") or ""),
+                    "terrain": str(getattr(entry, "terrain", "") or ""),
+                    "tcs_type": str(getattr(entry, "tcs_type", "") or ""),
+                },
+            ))
     if not raw_intervals:
         for rr in getattr(facts, "tcs_map", []) or []:
             s, e = min(rr.start, rr.end), max(rr.start, rr.end)
             if e > s:
-                raw_intervals.append((s, e, str(rr.remark or "TCS")))
+                raw_intervals.append((
+                    s,
+                    e,
+                    str(rr.remark or "TCS"),
+                    {
+                        "length_m": int(getattr(rr, "length_m", None) or (e - s)),
+                        "lane_config": "",
+                        "terrain": "",
+                        "tcs_type": str(rr.remark or ""),
+                    },
+                ))
 
     raw_intervals.sort(key=lambda item: item[0])
-    tcs_intervals = [{"start_m": s, "end_m": e, "label": lbl} for s, e, lbl in raw_intervals]
+    tcs_intervals = [{"start_m": s, "end_m": e, "label": lbl, **meta} for s, e, lbl, meta in raw_intervals]
 
     tcs_gaps: list[dict[str, Any]] = []
     if extent and raw_intervals:
         ext_start, ext_end = min(extent[0], extent[1]), max(extent[0], extent[1])
         cursor = ext_start
-        for s, e, _lbl in raw_intervals:
+        for s, e, _lbl, _meta in raw_intervals:
             cs, ce = max(ext_start, s), min(ext_end, e)
             if ce <= ext_start or cs >= ext_end:
                 continue
@@ -72,12 +107,25 @@ def _build_corridor_telemetry(
             tcs_gaps.append({"start_m": ext_start, "end_m": ext_end, "length_m": ext_end - ext_start})
 
     sharp_curves: list[dict[str, Any]] = []
+    hcurves: list[dict[str, Any]] = []
     for row in align_curves:
         c = row.get("curve")
         if c is None:
             continue
         below_min = bool(c.radius_m is not None and c.min_radius_m is not None and c.radius_m < c.min_radius_m)
         below_speed = bool(c.speed_kmh is not None and c.speed_kmh < 80.0)
+        hcurves.append({
+            "curve_no": c.no,
+            "ctype": c.ctype,
+            "start_m": row.get("start_m"),
+            "end_m": row.get("end_m"),
+            "radius_m": c.radius_m,
+            "min_radius_m": c.min_radius_m,
+            "length_m": c.length_m,
+            "speed_kmh": c.speed_kmh,
+            "code_table": c.code_table,
+            "compliant": not (below_min or below_speed),
+        })
         if below_min or below_speed:
             sharp_curves.append(
                 {
@@ -101,18 +149,81 @@ def _build_corridor_telemetry(
             }
         )
 
+    k_table = getattr(facts, "k_values", {}) or {}
+    vcurves_list: list[dict[str, Any]] = []
+    for v in getattr(facts, "vcurves", []) or []:
+        speed = int(round(v.speed_kmh))
+        crit = _criterion(v.ctype, v.sight)
+        req_k = (k_table.get(speed) or {}).get(crit)
+        vcurves_list.append({
+            "station": v.station,
+            "chainage_m": parse_chainage(v.station),
+            "ctype": v.ctype,
+            "k_value": v.k_value,
+            "required_k": req_k,
+            "speed_kmh": v.speed_kmh,
+            "sight": v.sight or "SSD",
+            "length_m": v.length_m,
+            "compliant": bool(req_k is None or v.k_value + 1e-6 >= req_k),
+        })
+
+    road_tables_list: list[dict[str, Any]] = []
+    for kind, rt in (getattr(facts, "road_tables", {}) or {}).items():
+        for rr in getattr(rt, "rows", []) or []:
+            s, e = min(rr.start, rr.end), max(rr.start, rr.end)
+            road_tables_list.append({
+                "kind": kind,
+                "start_m": s,
+                "end_m": e,
+                "length_m": float(rr.length_m) if rr.length_m is not None else float(e - s),
+                "width_m": _parse_optional_float(rr.width),
+                "side": normalise_side(rr.remark),
+                "remark": rr.remark or "",
+            })
+
+    clearance_specs = [
+        {
+            "structure_type": str(k).upper(),
+            "min_vertical_m": float(vals[0]),
+            "min_horizontal_m": float(vals[1]),
+        }
+        for k, vals in (getattr(facts, "clearance_spec", {}) or {}).items()
+        if isinstance(vals, (list, tuple)) and len(vals) >= 2
+    ]
+
+    bypasses_list = [
+        {
+            "name": str(b.get("name") or ""),
+            "existing_start_m": b["existing"][0] if b.get("existing") else None,
+            "existing_end_m": b["existing"][1] if b.get("existing") else None,
+            "design_start_m": b["design"][0] if b.get("design") else None,
+            "design_end_m": b["design"][1] if b.get("design") else None,
+            "stated_length_km": b.get("stated_length_km"),
+        }
+        for b in (getattr(facts, "bypasses", []) or [])
+    ]
+
     return {
+        "existing_extent": {"start_m": int(existing_ext[0]), "end_m": int(existing_ext[1])}
+        if isinstance(existing_ext, (list, tuple)) and len(existing_ext) >= 2
+        else None,
         "design_length_km": round(facts.design_length_km, 3) if facts.design_length_km is not None else None,
         "stated_length_km": round(facts.stated_length_km, 3) if facts.stated_length_km is not None else None,
         "kmz_length_km": kmz_length_km,
         "tcs_intervals": tcs_intervals,
         "tcs_gaps": tcs_gaps,
+        "road_tables": road_tables_list[:200],
+        "clearance_spec": clearance_specs,
+        "bypasses": bypasses_list[:50],
         "kmz_tracks": kmz_tracks,
         "kmz_markers": kmz_markers,
         "curves_summary": {
             "total_hcurves": len(align_curves),
-            "total_vcurves": len(getattr(facts, "vcurves", []) or []),
+            "total_vcurves": len(vcurves_list),
             "flagged_curves": sharp_curves[:100],
+            "hcurves": hcurves[:250],
+            "vcurves": vcurves_list[:250],
+            "k_values_table": {str(k): v for k, v in k_table.items()},
         },
     }
 

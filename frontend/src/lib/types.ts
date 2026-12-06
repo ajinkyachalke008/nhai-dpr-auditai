@@ -196,18 +196,74 @@ export interface CorridorFindingPin {
   status: FindingStatus;
   title: string;
   chainage_m: number | null;
+  affected_ranges?: [number, number][];
+  affected_chainages?: number[];
 }
 
 export interface TcsInterval {
   start_m: number;
   end_m: number;
   label: string;
+  length_m?: number;
+  lane_config?: string;
+  terrain?: string;
+  tcs_type?: string;
 }
 
 export interface TcsGap {
   start_m: number;
   end_m: number;
   length_m: number;
+}
+
+export interface RoadTableSegment {
+  kind: "SERVICE_ROAD" | "SLIP_ROAD" | "SEPARATOR" | string;
+  start_m: number;
+  end_m: number;
+  length_m: number | null;
+  width_m: number | null;
+  side: "LHS" | "RHS" | "BHS" | "BOTH" | "MEDIAN" | "UNKNOWN" | string;
+  remark: string;
+}
+
+export interface HorizontalCurvePoint {
+  curve_no: string;
+  ctype: string;
+  start_m: number | null;
+  end_m: number | null;
+  radius_m: number | null;
+  min_radius_m: number | null;
+  length_m: number | null;
+  speed_kmh: number | null;
+  code_table: string;
+  compliant: boolean;
+}
+
+export interface VerticalCurvePoint {
+  station: string;
+  chainage_m: number | null;
+  ctype: "crest" | "sag" | string;
+  k_value: number;
+  required_k: number | null;
+  speed_kmh: number;
+  sight: string;
+  length_m: number | null;
+  compliant: boolean;
+}
+
+export interface ClearanceSpecEntry {
+  structure_type: string;
+  min_vertical_m: number;
+  min_horizontal_m: number;
+}
+
+export interface BypassInterval {
+  name: string;
+  existing_start_m: number | null;
+  existing_end_m: number | null;
+  design_start_m: number | null;
+  design_end_m: number | null;
+  stated_length_km: number | null;
 }
 
 export interface KmzTrack {
@@ -226,11 +282,15 @@ export interface CorridorData {
   project_id: string;
   project_code: string;
   extent: { start_m: number; end_m: number };
+  existing_extent?: { start_m: number; end_m: number } | null;
   design_length_km: number | null;
   stated_length_km: number | null;
   kmz_length_km: number;
   tcs_intervals: TcsInterval[];
   tcs_gaps: TcsGap[];
+  road_tables?: RoadTableSegment[];
+  clearance_spec?: ClearanceSpecEntry[];
+  bypasses?: BypassInterval[];
   kmz_tracks: KmzTrack[];
   kmz_markers: KmzMarker[];
   curves_summary: {
@@ -244,6 +304,9 @@ export interface CorridorData {
       min_radius_m: number | null;
       speed_kmh: number | null;
     }[];
+    hcurves?: HorizontalCurvePoint[];
+    vcurves?: VerticalCurvePoint[];
+    k_values_table?: Record<string, Record<string, number>>;
   };
   structures: CorridorStructurePoint[];
   findings: CorridorFindingPin[];

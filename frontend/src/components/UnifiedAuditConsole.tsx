@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuditTrailTable } from "@/components/AuditTrailTable";
 import { CompletenessMatrix } from "@/components/CompletenessMatrix";
+import { OverviewCorridorRibbon } from "@/components/corridor/OverviewCorridorRibbon";
 import { CorridorStripViewer } from "@/components/CorridorStripViewer";
 import { DisambiguationQueue } from "@/components/DisambiguationQueue";
 import { EvidenceInspectorPdfJs } from "@/components/EvidenceInspectorPdfJs";
@@ -450,24 +451,28 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             </div>
           </div>
 
-          {/* Horizontal Engineering Alignment Datum Strip */}
-          <div className="mt-3 flex items-center gap-2.5 rounded-md border border-slate-200/70 bg-[#F8FAFC] px-3 py-2 text-[11px]">
-            <span className="shrink-0 font-mono font-bold text-[#142D4F]">
-              Km {fmtKm(dash?.project.design_start_m)}
-            </span>
-            <div className="relative flex flex-1 items-center">
-              <div className="h-[3px] w-full rounded-full bg-[#142D4F]/18" />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-1 h-[1.5px] border-t border-dashed border-[#E6A23C]"
-              />
-              <span className="absolute left-0 h-2 w-2 rounded-full border border-white bg-[#2864A6]" />
-              <span className="absolute right-0 h-2 w-2 rounded-full border border-white bg-[#16835D]" />
+          {/* Horizontal Engineering Alignment Datum / Live Corridor Ribbon */}
+          {corridor ? (
+            <OverviewCorridorRibbon corridor={corridor} onOpenCorridor={() => setTab("corridor")} />
+          ) : (
+            <div className="mt-3 flex items-center gap-2.5 rounded-md border border-slate-200/70 bg-[#F8FAFC] px-3 py-2 text-[11px]">
+              <span className="shrink-0 font-mono font-bold text-[#142D4F]">
+                Km {fmtKm(dash?.project.design_start_m)}
+              </span>
+              <div className="relative flex flex-1 items-center">
+                <div className="h-[3px] w-full rounded-full bg-[#142D4F]/18" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-1 h-[1.5px] border-t border-dashed border-[#E6A23C]"
+                />
+                <span className="absolute left-0 h-2 w-2 rounded-full border border-white bg-[#2864A6]" />
+                <span className="absolute right-0 h-2 w-2 rounded-full border border-white bg-[#16835D]" />
+              </div>
+              <span className="shrink-0 font-mono font-bold text-[#142D4F]">
+                Km {fmtKm(dash?.project.design_end_m)}
+              </span>
             </div>
-            <span className="shrink-0 font-mono font-bold text-[#142D4F]">
-              Km {fmtKm(dash?.project.design_end_m)}
-            </span>
-          </div>
+          )}
         </div>
 
         <div className="dpr-surface p-4 lg:col-span-5">

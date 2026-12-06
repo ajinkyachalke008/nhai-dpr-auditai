@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 from ..core.nirikshak_bridge import ensure_nirikshak_on_path
 from ..core.schemas import SevenPointEvidence
-from ..core.spatial import fmt
+from ..core.spatial import fmt, parse_chainage
 from .rule_catalog import LEGACY_TO_CANONICAL
 
 ensure_nirikshak_on_path()
@@ -44,7 +44,67 @@ class CandidateFinding:
             self.fingerprint = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
-def _convert_nirikshak_evidence(ob_ev: Any, rule_id: str, values: dict[str, Any]) -> SevenPointEvidence:
+def _extract_r018_ranges(gaps: Any) -> list[list[int]]:
+    ranges: list[list[int]] = []
+    if not isinstance(gaps, list):
+        return ranges
+    for g in gaps:
+        if not isinstance(g, (list, tuple)):
+            continue
+        if len(g) >= 3 and isinstance(g[0], str) and isinstance(g[1], (int, float)) and isinstance(g[2], (int, float)):
+            ranges.append([int(g[1]), int(g[2])])
+        elif len(g) >= 2 and isinstance(g[0], (int, float)) and isinstance(g[1], (int, float)):
+            ranges.append([int(g[0]), int(g[1])])
+    return ranges
+
+
+def _resolve_observation_chainage(ob: Any, facts: BundleFacts) -> Optional[int]:
+    """Derive a primary chainage anchor (metres) for corridor SLD pinning."""
+    vals = getattr(ob, "values", {}) or {}
+    if isinstance(vals.get("chainage"), int):
+        return vals["chainage"]
+    if ob.rule_id == "R018":
+        ranges = _extract_r018_ranges(vals.get("gaps"))
+        if ranges:
+            return ranges[0][0]
+    if ob.rule_id in ("R014", "R016"):
+        kind = str(vals.get("kind") or "PUP")
+        items = facts.design_structures_of(kind)
+        if items:
+            return int(items[0].chainage)
+    if ob.rule_id in ("R009", "R010") and getattr(ob, "finding", None):
+        parsed = parse_chainage(str(ob.finding))
+        if parsed is not None:
+            return parsed
+    if ob.rule_id == "R013" and facts.design_extent:
+        return int(facts.design_extent[0])
+    return None
+
+
+def _extract_observation_span_meta(ob: Any, facts: BundleFacts) -> dict[str, Any]:
+    """Extract multi-point chainages or intervals for range-spanning findings."""
+    vals = getattr(ob, "values", {}) or {}
+    extra: dict[str, Any] = {}
+    if ob.rule_id == "R018":
+        ranges = _extract_r018_ranges(vals.get("gaps"))
+        if ranges:
+            extra["affected_ranges"] = ranges
+    elif ob.rule_id in ("R014", "R016"):
+        kind = str(vals.get("kind") or "PUP")
+        items = facts.design_structures_of(kind)
+        if items:
+            extra["affected_chainages"] = [int(s.chainage) for s in items[:50]]
+    elif ob.rule_id == "R013" and facts.design_extent:
+        extra["affected_ranges"] = [[int(facts.design_extent[0]), int(facts.design_extent[1])]]
+    return extra
+
+
+def _convert_nirikshak_evidence(
+    ob_ev: Any,
+    rule_id: str,
+    values: dict[str, Any],
+    span_meta: Optional[dict[str, Any]] = None,
+) -> SevenPointEvidence:
     if rule_id in ("R001", "R002", "R016"):
         mode = "absence_check"
         unit = "presence"
@@ -58,6 +118,14 @@ def _convert_nirikshak_evidence(ob_ev: Any, rule_id: str, values: dict[str, Any]
         unit = "m"
         val = values.get("actual") or values.get("stated") or values.get("min") or ob_ev.quote or "extracted"
 
+    comp_pair: dict[str, Any] = {
+        "observed": val,
+        "expected_or_counterpart": values,
+        "source_a": ob_ev.doc_name,
+    }
+    if span_meta:
+        comp_pair.update(span_meta)
+
     return SevenPointEvidence(
         document_id=uuid.uuid5(uuid.NAMESPACE_DNS, ob_ev.doc_name or "doc"),
         document_name=ob_ev.doc_name,
@@ -67,7 +135,7 @@ def _convert_nirikshak_evidence(ob_ev: Any, rule_id: str, values: dict[str, Any]
         value=val,
         table_or_element_ref=ob_ev.table or ob_ev.section or f"page {ob_ev.page or 1}",
         unit=unit,
-        comparison_pair={"observed": val, "expected_or_counterpart": values, "source_a": ob_ev.doc_name},
+        comparison_pair=comp_pair,
         tolerance={"rule_operator": "mismatch" if mode == "citation_check" else "=="},
         verification_mode=mode,  # type: ignore[arg-type]
         bbox=tuple(ob_ev.bbox) if ob_ev.bbox else None,
@@ -97,7 +165,11 @@ def run_engine_a(
         if ob.rule_id == "R008" and prelink_duplicates is not None:
             continue
         canon_id = LEGACY_TO_CANONICAL.get(ob.rule_id, ob.rule_id)
-        evs = [_convert_nirikshak_evidence(e, ob.rule_id, ob.values) for e in ob.evidence]
+        span_meta = _extract_observation_span_meta(ob, facts)
+        evs = [
+            _convert_nirikshak_evidence(e, ob.rule_id, ob.values, span_meta if idx == 0 else None)
+            for idx, e in enumerate(ob.evidence)
+        ]
         findings.append(CandidateFinding(
             rule_id=canon_id,
             engine="A",
@@ -105,7 +177,7 @@ def run_engine_a(
             title=ob.title,
             finding_text=ob.finding,
             evidence=evs,
-            chainage_m=ob.values.get("chainage") if isinstance(ob.values.get("chainage"), int) else None,
+            chainage_m=_resolve_observation_chainage(ob, facts),
             code_ref=ob.code_ref,
             suggested_action=ob.suggested_action,
             fingerprint=ob.fingerprint(),
