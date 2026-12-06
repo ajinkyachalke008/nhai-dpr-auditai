@@ -262,3 +262,58 @@ export interface SignoffSeal {
   generated_role: string;
   generated_at_utc: string;
 }
+
+export interface RuleOutcome {
+  rule_id: string;
+  legacy_rule_id: string | null;
+  engine: "A" | "B" | "C";
+  title: string;
+  standard: string;
+  clause: string;
+  severity: string;
+  passed: boolean;
+  observations_count: number;
+  finding_ids: string[];
+}
+
+export interface ProjectDashboard {
+  project: ProjectItem;
+  effective_role: UserRole;
+  latest_run: {
+    run_id: string;
+    status: string;
+    progress_pct: number;
+    current_stage: string;
+  } | null;
+  documents_count: number;
+  pages_indexed: number;
+  checks_run: number;
+  checks_passed: number;
+  observations_count: number;
+  severity_counts: Record<string, number>;
+  completeness_summary: Record<string, number>;
+  compared_summary: {
+    civil_cost_inr?: number | null;
+    labour_cess_inr?: number | null;
+    gst_inr?: number | null;
+    total_a_inr?: number | null;
+    hcurves_count?: number;
+    vcurves_count?: number;
+    structures_design_count?: number;
+    structures_existing_count?: number;
+    tcs_segments_count?: number;
+    design_length_km?: number | null;
+    stated_length_km?: number | null;
+    road_tables?: Record<string, number>;
+  };
+  rule_outcomes: RuleOutcome[];
+  corridor_summary: Record<string, unknown>;
+}
+
+export interface SeedSampleResponse {
+  project_id: string;
+  code: string;
+  run_id: string;
+  status: string;
+  already_seeded: boolean;
+}

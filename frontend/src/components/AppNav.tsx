@@ -16,6 +16,7 @@ export function AppNav({ projectId, projectCode }: AppNavProps) {
 
   const navLinks = projectId
     ? [
+        { href: `/projects/${projectId}`, label: "Overview Dashboard" },
         { href: `/projects/${projectId}/completeness`, label: "Completeness & Registry" },
         { href: `/projects/${projectId}/disambiguation`, label: "Disambiguation Queue" },
         { href: `/projects/${projectId}/corridor`, label: "Corridor Map" },

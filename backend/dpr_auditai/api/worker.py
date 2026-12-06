@@ -281,6 +281,27 @@ async def execute_audit_pipeline(
                 kmz_markers=kmz_markers,
                 kmz_length_km=round(kmz_length_km, 3),
             )
+            overview_meta = {
+                "documents_count": len(auth_docs),
+                "pages_indexed": int(getattr(ds, "total_pages", 0) or 0),
+                "compared_summary": {
+                    "civil_cost_inr": facts.cost.stated_total_civil if facts.cost else None,
+                    "labour_cess_inr": facts.cost.labour_cess if facts.cost else None,
+                    "gst_inr": facts.cost.gst if facts.cost else None,
+                    "total_a_inr": boq_payload.total_a,
+                    "hcurves_count": len(align_data.get("curves", [])),
+                    "vcurves_count": len(getattr(facts, "vcurves", []) or []),
+                    "structures_design_count": len(getattr(facts, "structures_design", []) or []),
+                    "structures_existing_count": len(getattr(facts, "structures_existing", []) or []),
+                    "tcs_segments_count": len(getattr(facts, "tcs_entries", []) or getattr(facts, "tcs_map", []) or []),
+                    "design_length_km": round(facts.design_length_km, 3) if facts.design_length_km is not None else None,
+                    "stated_length_km": round(facts.stated_length_km, 3) if facts.stated_length_km is not None else None,
+                    "road_tables": {
+                        name: round(rt.summed_length, 1)
+                        for name, rt in (getattr(facts, "road_tables", {}) or {}).items()
+                    },
+                },
+            }
             run = (await db.execute(select(AuditRun).where(AuditRun.run_id == run_id))).scalar_one()
             run.status = "completed"
             run.progress_pct = 100
@@ -291,6 +312,7 @@ async def execute_audit_pipeline(
                 "uncertain_matches": len(link_res.uncertain_matches),
                 "findings_total": len(emitted),
                 "corridor": corridor_meta,
+                "overview": overview_meta,
             }
             await record_audit_event(
                 db,

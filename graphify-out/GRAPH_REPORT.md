@@ -1,86 +1,81 @@
 # Graph Report - NHAI abinivesh  (2026-12-06)
 
 ## Corpus Check
-- 159 files · ~56,683 words
+- 160 files · ~58,852 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 1065 nodes · 3200 edges · 71 communities (46 shown, 25 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 312 edges (avg confidence: 0.93)
+- 1081 nodes · 3275 edges · 64 communities (40 shown, 24 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 326 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Community Hubs (Navigation)
 - backend/dpr_auditai (db/models.py)
-- backend/dpr_auditai (Settings)
-- backend/dpr_auditai (config.py)
-- nirikshak/nirikshak (engine.py)
-- nirikshak/nirikshak (DocumentSet)
-- nirikshak/app.py (app.py)
+- backend/dpr_auditai (document_registry.py)
 - backend/dpr_auditai (router.py)
-- backend/dpr_auditai (worker.py)
-- backend/dpr_auditai (schemas.py)
-- frontend/src (FindingStatusPanel.tsx)
+- frontend/package.json (package.json)
+- nirikshak/nirikshak (engine.py)
+- backend/dpr_auditai (uuid)
+- nirikshak/nirikshak (app.py)
+- nirikshak/nirikshak (DocumentSet)
 - nirikshak/nirikshak (bundle.py)
-- ground_truth/runner.py (runner.py)
+- backend/dpr_auditai (security/__init__.py)
+- frontend/src (types.ts)
 - backend/dpr_auditai (deps.py)
-- backend/dpr_auditai (typing)
-- nirikshak/nirikshak (re)
 - backend/dpr_auditai (Project)
-- backend/dpr_auditai (main.py)
-- backend/dpr_auditai (VaultService)
-- backend/dpr_auditai (nirikshak_bridge.py)
+- backend/alembic (config.py)
 - nirikshak/nirikshak (BundleFacts)
+- frontend/src (review/page.tsx)
+- ground_truth/runner.py (runner.py)
+- backend/dpr_auditai (Settings)
+- backend/dpr_auditai (worker.py)
+- nirikshak/nirikshak (loader.py)
+- nirikshak/nirikshak (re)
+- backend/dpr_auditai (findings.py)
+- backend/dpr_auditai (spatial.py)
+- frontend/src (completeness/page.tsx)
 - frontend/src (api-client.ts)
 - frontend/tsconfig.json (compilerOptions)
-- nirikshak/nirikshak (nirikshak/render.py)
-- backend/docker-compose.yml (postgres)
-- frontend/src (types.ts)
-- nirikshak/nirikshak (Document)
-- backend/dpr_auditai (security/__init__.py)
-- backend/dpr_auditai (seven_point.py)
-- nirikshak/samples (generate_sample_bundle.py)
-- frontend/src (react)
-- frontend/src (CorridorStripViewer.tsx)
-- frontend/src (AppNav())
-- backend/tests (run_engine_c())
-- nirikshak/nirikshak (chainage.py)
-- frontend/src (review/page.tsx)
-- frontend/package.json (devDependencies)
+- backend/dpr_auditai (nirikshak_bridge.py)
 - frontend/src (disambiguation/page.tsx)
-- backend/dpr_auditai (exports.py)
-- backend/dpr_auditai (documents.py)
-- backend/dpr_auditai (findings.py)
+- backend/docker-compose.yml (postgres)
+- nirikshak/nirikshak (chainage.py)
+- backend/dpr_auditai (boq.py)
+- frontend/src (react)
+- frontend/src (AppNav())
+- backend/dpr_auditai (schemas.py)
+- backend/tests (run_engine_c())
+- backend/dpr_auditai (record_audit_event())
+- backend/dpr_auditai (engine_a.py)
+- backend/dpr_auditai (structure_linker.py)
 - nirikshak/nirikshak (extract_alignment_curves())
-- frontend/package.json (package.json)
+- backend/dpr_auditai (sqlalchemy)
 - nirikshak/nirikshak (nirikshak/models.py)
-- backend/dpr_auditai (reports.py)
-- nirikshak/nirikshak (Structure)
-- frontend/eslint.config.mjs (eslint.config.mjs)
-- nirikshak/nirikshak (Table)
+- backend/dpr_auditai (EvidenceVerifier)
+- frontend/src (exports/page.tsx)
 - nirikshak/nirikshak (HarnessReport)
-- frontend/package.json (dependencies)
-- backend/dpr_auditai (GUID)
-- frontend/package.json (scripts)
-- nirikshak/nirikshak (AuditResult)
-- frontend/package.json (vitest.config.ts)
-- frontend/package.json (@testing-library/jest-dom)
-- frontend/package.json (@types/react@^19.1.0)
+- backend/tests (test_postgres_live_rls.py)
+- nirikshak/nirikshak (_section_above())
+- nirikshak/nirikshak (_road_kind())
+- nirikshak/nirikshak (RoadTable)
 - frontend/postcss.config.mjs (postcss.config.mjs)
 - backend/pyproject.toml (dpr-auditai-backend)
 
 ## God Nodes (most connected - your core abstractions)
 1. `BundleFacts` - 65 edges
-2. `Project` - 60 edges
-3. `Settings` - 42 edges
-4. `UserContext` - 38 edges
-5. `execute_audit_pipeline()` - 35 edges
-6. `VaultService` - 33 edges
+2. `Project` - 62 edges
+3. `Settings` - 44 edges
+4. `UserContext` - 40 edges
+5. `execute_audit_pipeline()` - 38 edges
+6. `VaultService` - 34 edges
 7. `DocumentSet` - 33 edges
 8. `_eval_case()` - 31 edges
-9. `SourceRef` - 27 edges
-10. `Finding` - 26 edges
+9. `Document` - 28 edges
+10. `Finding` - 27 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `test_chainage_decimal_suffix_and_bounds()` --calls--> `parse_chainage()`  [INFERRED]
+  backend/tests/test_spatial_chainage.py → nirikshak/nirikshak/ingest/chainage.py
 - `_eval_case()` --uses--> `Settings`  [INFERRED]
   ground_truth/runner.py → backend/dpr_auditai/config.py
 - `_eval_case()` --uses--> `Project`  [INFERRED]
@@ -91,217 +86,191 @@
   backend/dpr_auditai/engines/engine_a.py → nirikshak/nirikshak/ingest/chainage.py
 - `run_engine_b()` --uses--> `BundleFacts`  [INFERRED]
   backend/dpr_auditai/engines/engine_b.py → nirikshak/nirikshak/extract/bundle.py
-- `run_engine_c()` --uses--> `BundleFacts`  [INFERRED]
-  backend/dpr_auditai/engines/engine_c.py → nirikshak/nirikshak/extract/bundle.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (71 total, 25 thin omitted)
+## Communities (64 total, 24 thin omitted)
 
 ### Community 0 - "backend/dpr_auditai (db/models.py)"
 Cohesion: 0.06
-Nodes (36): downgrade(), upgrade(), lifespan(), _ensure_default_users(), AuditLog, Base, Document, DocumentRevision (+28 more)
+Nodes (31): downgrade(), upgrade(), download_export(), get_export_seal(), _load_export_context(), AuditLog, AuditRun, Base (+23 more)
 
-### Community 1 - "backend/dpr_auditai (Settings)"
+### Community 1 - "backend/dpr_auditai (document_registry.py)"
+Cohesion: 0.06
+Nodes (23): list_documents(), patch_document_authority(), stream_document_file(), upload_documents(), render_evidence(), Document, DocumentRevision, CompletenessTemplateItem (+15 more)
+
+### Community 2 - "backend/dpr_auditai (router.py)"
 Cohesion: 0.07
-Nodes (28): create_app(), _load_export_context(), Settings, CompletenessCheck, Finding, compute_signoff_seal(), export_bundle(), _primary_evidence_caption() (+20 more)
+Nodes (24): extract_dxf_conditional(), extract_pdf_document(), IntelRouter, _paddle_ocr_fallback(), _page_raster_stats(), PdfExtractionMeta, _pdfplumber_tables(), read_xlsx_bounded() (+16 more)
 
-### Community 2 - "backend/dpr_auditai (config.py)"
-Cohesion: 0.07
-Nodes (20): do_run_migrations(), run_async_migrations(), run_migrations_offline(), run_migrations_online(), login(), refresh_token(), get_settings(), narrate_finding_local() (+12 more)
+### Community 3 - "frontend/package.json (package.json)"
+Cohesion: 0.05
+Nodes (45): compat, __dirname, eslintConfig, __filename, dependencies, next@15.5.0, pdfjs-dist@4.10.38, react@19.1.0 (+37 more)
 
-### Community 3 - "nirikshak/nirikshak (engine.py)"
-Cohesion: 0.16
-Nodes (27): NIRIKSHAK 19-Rule Deterministic Engine (R001-R019), _criterion(), fmt(), fmt_km(), CheckResult, SourceRef, _obs(), r001_appendix_a4() (+19 more)
-
-### Community 4 - "nirikshak/nirikshak (DocumentSet)"
-Cohesion: 0.11
-Nodes (10): attach_spreadsheets(), _cache_path(), _doc_id(), DocumentSet, _kind_for(), load_bundle(), Page, _safe_join() (+2 more)
-
-### Community 5 - "nirikshak/app.py (app.py)"
-Cohesion: 0.16
-Nodes (19): evidence_block(), get_audit(), get_bundle(), get_harness(), kpi(), main(), page_accuracy(), page_coverage() (+11 more)
-
-### Community 6 - "backend/dpr_auditai (router.py)"
-Cohesion: 0.12
-Nodes (14): extract_dxf_conditional(), extract_pdf_document(), IntelRouter, _paddle_ocr_fallback(), _page_raster_stats(), PdfExtractionMeta, _pdfplumber_tables(), read_xlsx_bounded() (+6 more)
-
-### Community 7 - "backend/dpr_auditai (worker.py)"
-Cohesion: 0.12
-Nodes (8): _build_corridor_telemetry(), execute_audit_pipeline(), _set_stage(), SevenPointEvidence, CandidateFinding, _convert_nirikshak_evidence(), run_engine_a(), reconcile_reaudit_findings()
-
-### Community 8 - "backend/dpr_auditai (schemas.py)"
+### Community 4 - "nirikshak/nirikshak (engine.py)"
 Cohesion: 0.13
-Nodes (15): list_disambiguation(), resolve_disambiguation(), AuditRunRead, AuthorityOverrideRequest, CompletenessCheckRead, DisambiguationResolveRequest, DocumentRead, FindingRead (+7 more)
+Nodes (28): NIRIKSHAK 19-Rule Deterministic Engine (R001-R019), _criterion(), Structure, fmt(), CheckResult, SourceRef, _obs(), r001_appendix_a4() (+20 more)
 
-### Community 9 - "frontend/src (FindingStatusPanel.tsx)"
+### Community 5 - "backend/dpr_auditai (uuid)"
+Cohesion: 0.13
+Nodes (13): lifespan(), _ensure_default_users(), User, create_engine_and_sessionmaker(), get_scoped_db(), init_schema(), seed_rule_definitions(), hash_password() (+5 more)
+
+### Community 6 - "nirikshak/nirikshak (app.py)"
+Cohesion: 0.13
+Nodes (22): evidence_block(), get_audit(), get_bundle(), get_harness(), kpi(), main(), page_accuracy(), page_coverage() (+14 more)
+
+### Community 7 - "nirikshak/nirikshak (DocumentSet)"
+Cohesion: 0.13
+Nodes (10): _make_verifier(), Document, DocumentSet, _bbox_for(), crop_with_context(), _page_image(), page_with_highlight(), png_bytes() (+2 more)
+
+### Community 8 - "nirikshak/nirikshak (bundle.py)"
+Cohesion: 0.16
+Nodes (22): _bridge_kind(), build_facts(), check_appendix_a4(), CostSummary, _count_key(), _culvert_kind(), extract_bypasses(), extract_clearance_spec() (+14 more)
+
+### Community 9 - "backend/dpr_auditai (security/__init__.py)"
+Cohesion: 0.16
+Nodes (9): get_current_user(), get_me(), login(), refresh_token(), create_access_token(), create_refresh_token(), decode_token(), verify_password() (+1 more)
+
+### Community 10 - "frontend/src (types.ts)"
+Cohesion: 0.12
+Nodes (22): CorridorPage(), CorridorStripViewer(), CorridorStripViewerProps, formatChainage(), SelectedItem, SEV_COLOR, sampleCorridor, getCorridor() (+14 more)
+
+### Community 11 - "backend/dpr_auditai (deps.py)"
+Cohesion: 0.14
+Nodes (7): get_app_settings(), get_db(), get_project_scope(), get_session_maker(), get_vault(), get_audit_status(), trigger_audit()
+
+### Community 12 - "backend/dpr_auditai (Project)"
+Cohesion: 0.22
+Nodes (13): create_project(), delete_project(), get_completeness(), get_project_audit_logs(), get_project_corridor(), get_project_dashboard(), get_project_summary(), list_projects() (+5 more)
+
+### Community 13 - "backend/alembic (config.py)"
+Cohesion: 0.11
+Nodes (7): do_run_migrations(), run_async_migrations(), run_migrations_offline(), run_migrations_online(), get_settings(), PostgreSQL 16 SET LOCAL RLS & AES-256-GCM Vault, FastAPI Backend & PostgreSQL 16 RLS Architecture (backend/README.md)
+
+### Community 14 - "nirikshak/nirikshak (BundleFacts)"
 Cohesion: 0.15
-Nodes (18): CompletenessMatrix(), CompletenessMatrixProps, STATE_BADGE, EvidenceInspectorPdfJsProps, BOQ_BADGE, FindingStatusPanel(), FindingStatusPanelProps, sampleChecks (+10 more)
+Nodes (14): BundleFacts, _bump_road_total(), _bump_stated_len(), _bump_subestimate(), clone_facts(), _duplicate(), _first_curve(), Injection (+6 more)
 
-### Community 10 - "nirikshak/nirikshak (bundle.py)"
-Cohesion: 0.18
-Nodes (20): _bridge_kind(), build_facts(), check_appendix_a4(), CostSummary, _count_key(), _culvert_kind(), extract_bypasses(), extract_clearance_spec() (+12 more)
+### Community 15 - "frontend/src (review/page.tsx)"
+Cohesion: 0.16
+Nodes (17): Next.js 15 PDF.js Officer Console Docs (frontend/README.md), ReviewPage(), handleTransition(), EvidenceInspectorPdfJs(), renderWithPdfJs(), EvidenceInspectorPdfJsProps, BOQ_BADGE, FindingStatusPanel() (+9 more)
 
-### Community 11 - "ground_truth/runner.py (runner.py)"
-Cohesion: 0.18
+### Community 16 - "ground_truth/runner.py (runner.py)"
+Cohesion: 0.17
 Nodes (9): test_ground_truth_isolated_from_harness_and_passes(), Isolated Ground Truth Evaluation Docs (ground_truth/README.md), main(), _make_pdf(), _matches_pred(), MatchStats, run_all(), _score_predictions() (+1 more)
 
-### Community 12 - "backend/dpr_auditai (deps.py)"
+### Community 17 - "backend/dpr_auditai (Settings)"
 Cohesion: 0.15
-Nodes (6): get_app_settings(), get_db(), get_project_scope(), get_session_maker(), get_audit_status(), trigger_audit()
+Nodes (8): create_app(), Settings, narrate_finding_local(), validate_narration_numbers(), assert_no_external_ai_egress(), ExternalAIEgressError, test_api_end_to_end_workflow(), test_egress_guard_blocks_external_ai()
 
-### Community 13 - "backend/dpr_auditai (typing)"
-Cohesion: 0.16
-Nodes (7): make_canonical_key(), normalise_direction(), normalise_side(), extract_schedule_bundle_facts(), find_section_page(), test_side_direction_and_basis_isolated_key(), Canonical Project Model & Chainage Normalization
+### Community 18 - "backend/dpr_auditai (worker.py)"
+Cohesion: 0.12
+Nodes (4): _build_corridor_telemetry(), execute_audit_pipeline(), _set_stage(), reconcile_reaudit_findings()
 
-### Community 14 - "nirikshak/nirikshak (re)"
+### Community 19 - "nirikshak/nirikshak (loader.py)"
+Cohesion: 0.15
+Nodes (8): _cache_path(), default_bundle_dir(), _doc_id(), _kind_for(), load_bundle(), _safe_join(), stage_uploaded_files(), UploadStagingTests
+
+### Community 20 - "nirikshak/nirikshak (re)"
 Cohesion: 0.14
 Nodes (12): _chainages_in_row(), classify(), _clean(), column_index(), find_total(), header_text(), is_int(), numeric() (+4 more)
 
-### Community 15 - "backend/dpr_auditai (Project)"
-Cohesion: 0.26
-Nodes (12): get_current_user(), create_project(), delete_project(), get_completeness(), get_project_audit_logs(), get_project_corridor(), get_project_summary(), list_projects() (+4 more)
+### Community 21 - "backend/dpr_auditai (findings.py)"
+Cohesion: 0.16
+Nodes (6): get_evaluation_metrics(), list_findings(), patch_finding_status(), transition_finding(), require_role(), test_rbac_role_boundaries()
 
-### Community 16 - "backend/dpr_auditai (main.py)"
-Cohesion: 0.14
-Nodes (3): get_me(), resolve_project_role(), DPR-AuditAI Monorepo Documentation (README.md)
-
-### Community 17 - "backend/dpr_auditai (VaultService)"
-Cohesion: 0.22
-Nodes (3): stream_document_file(), VaultService, test_vault_encrypt_range_stream_and_crypto_shred()
-
-### Community 18 - "backend/dpr_auditai (nirikshak_bridge.py)"
-Cohesion: 0.19
-Nodes (7): ensure_nirikshak_on_path(), run_engine_b(), BoqAuditPayload, extract_boq_payload(), _select_recap_sheet(), _to_float(), test_engine_b_ham_epc_utility_gst_and_three_way_classification()
-
-### Community 19 - "nirikshak/nirikshak (BundleFacts)"
+### Community 22 - "backend/dpr_auditai (spatial.py)"
 Cohesion: 0.18
-Nodes (14): BundleFacts, _bump_road_total(), _bump_stated_len(), _bump_subestimate(), clone_facts(), _duplicate(), _first_curve(), Injection (+6 more)
+Nodes (8): make_canonical_key(), normalise_direction(), normalise_side(), extract_schedule_bundle_facts(), find_section_page(), test_chainage_decimal_suffix_and_bounds(), test_side_direction_and_basis_isolated_key(), Canonical Project Model & Chainage Normalization
 
-### Community 20 - "frontend/src (api-client.ts)"
-Cohesion: 0.27
-Nodes (18): ExportsPage(), handleDownload(), ProjectsPage(), handleCreate(), handleUploadAndAudit(), API_BASE, apiFetch(), createProject() (+10 more)
+### Community 23 - "frontend/src (completeness/page.tsx)"
+Cohesion: 0.18
+Nodes (16): @testing-library/react@^16.3.0, vitest@^3.0.5, CompletenessPage(), handleOverride(), CompletenessMatrix(), CompletenessMatrixProps, STATE_BADGE, sampleChecks (+8 more)
 
-### Community 21 - "frontend/tsconfig.json (compilerOptions)"
+### Community 24 - "frontend/src (api-client.ts)"
+Cohesion: 0.28
+Nodes (17): ProjectsPage(), handleCreate(), handleLoadSampleBundle(), handleUploadAndAudit(), API_BASE, apiFetch(), createProject(), getAuditStatus() (+9 more)
+
+### Community 25 - "frontend/tsconfig.json (compilerOptions)"
 Cohesion: 0.11
 Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
 
-### Community 22 - "nirikshak/nirikshak (nirikshak/render.py)"
-Cohesion: 0.17
-Nodes (8): _bbox_for(), crop_with_context(), _page_image(), page_with_highlight(), png_bytes(), _quote_bbox(), resolve_doc(), SampleBundleIntegrationTests
+### Community 26 - "backend/dpr_auditai (nirikshak_bridge.py)"
+Cohesion: 0.18
+Nodes (4): ensure_nirikshak_on_path(), extract_report_cost_and_contamination(), test_engine_a_xdoc_cost_drift_and_contamination(), 7-Point Evidence Verifier
 
-### Community 23 - "backend/docker-compose.yml (postgres)"
+### Community 27 - "frontend/src (disambiguation/page.tsx)"
+Cohesion: 0.20
+Nodes (13): DisambiguationPage(), handleResolve(), DisambiguationQueue(), DisambiguationQueueProps, sampleMatches, getProjectSummary(), listDisambiguation(), resolveDisambiguation() (+5 more)
+
+### Community 28 - "backend/docker-compose.yml (postgres)"
 Cohesion: 0.12
 Nodes (16): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, interval, retries, test, timeout, environment (+8 more)
 
-### Community 24 - "frontend/src (types.ts)"
-Cohesion: 0.16
-Nodes (14): AuditTrailTable(), AuditLogItem, AuditRunItem, AuthUser, BoqClassification, CompletenessState, DisambiguationCandidate, FindingStatus (+6 more)
-
-### Community 25 - "nirikshak/nirikshak (Document)"
+### Community 29 - "nirikshak/nirikshak (chainage.py)"
 Cohesion: 0.14
-Nodes (7): extract_road_tables(), RangeRow, _road_kind(), RoadTable, _section_above(), _text_above(), Document
+Nodes (8): extract_extent(), _decimal_km_to_m(), fmt_km(), nearest(), overlap(), parse_all(), parse_chainage(), parse_range()
 
-### Community 26 - "backend/dpr_auditai (security/__init__.py)"
-Cohesion: 0.19
-Nodes (4): get_evaluation_metrics(), transition_finding(), record_audit_event(), require_role()
+### Community 30 - "backend/dpr_auditai (boq.py)"
+Cohesion: 0.22
+Nodes (7): run_engine_b(), BoqAuditPayload, extract_boq_payload(), _select_recap_sheet(), _to_float(), test_engine_b_ham_epc_utility_gst_and_three_way_classification(), test_boq_recap_wide_columns_and_duplicate_sheets()
 
-### Community 27 - "backend/dpr_auditai (seven_point.py)"
-Cohesion: 0.18
-Nodes (4): EvidenceVerifier, _make_verifier(), test_verifier_four_modes(), 7-Point Evidence Verifier
-
-### Community 28 - "nirikshak/samples (generate_sample_bundle.py)"
-Cohesion: 0.20
-Nodes (9): _build_cost_and_tcs_xlsx(), _build_curves_xlsx(), _build_pdf(), main(), _schedule_a(), _schedule_b(), _schedule_c(), _schedule_d() (+1 more)
-
-### Community 29 - "frontend/src (react)"
+### Community 31 - "frontend/src (react)"
 Cohesion: 0.15
 Nodes (8): nextConfig, metadata, LoginPage(), handleSubmit(), login(), setAuthSession(), next, react
 
-### Community 30 - "frontend/src (CorridorStripViewer.tsx)"
-Cohesion: 0.21
-Nodes (12): CorridorPage(), CorridorStripViewer(), CorridorStripViewerProps, formatChainage(), SelectedItem, SEV_COLOR, sampleCorridor, getCorridor() (+4 more)
+### Community 32 - "frontend/src (AppNav())"
+Cohesion: 0.23
+Nodes (12): EvaluationPage(), fmtInr(), fmtKm(), ProjectDashboardPage(), AppNav(), AppNavProps, clearAuthSession(), getEvaluation() (+4 more)
 
-### Community 31 - "frontend/src (AppNav())"
+### Community 33 - "backend/dpr_auditai (schemas.py)"
 Cohesion: 0.25
-Nodes (11): EvaluationPage(), CompletenessPage(), handleOverride(), AppNav(), AppNavProps, clearAuthSession(), getCompleteness(), getEvaluation() (+3 more)
+Nodes (11): AuditRunRead, AuthorityOverrideRequest, CompletenessCheckRead, DisambiguationResolveRequest, DocumentRead, FindingRead, FindingTransitionRequest, LoginRequest (+3 more)
 
-### Community 32 - "backend/tests (run_engine_c())"
-Cohesion: 0.24
-Nodes (7): run_engine_c(), _empty_facts(), test_irc_sp84_hc_001_four_cases(), test_irc_sp84_sc_001_four_cases(), test_irc_sp84_vc_001_four_cases(), Curve, overlap()
-
-### Community 33 - "nirikshak/nirikshak (chainage.py)"
-Cohesion: 0.19
-Nodes (6): test_chainage_decimal_suffix_and_bounds(), _decimal_km_to_m(), nearest(), parse_all(), parse_chainage(), parse_range()
-
-### Community 34 - "frontend/src (review/page.tsx)"
+### Community 34 - "backend/tests (run_engine_c())"
 Cohesion: 0.26
-Nodes (10): Next.js 15 PDF.js Officer Console Docs (frontend/README.md), ReviewPage(), handleTransition(), EvidenceInspectorPdfJs(), renderWithPdfJs(), documentFileUrl(), evidenceRenderUrl(), listFindings() (+2 more)
+Nodes (6): run_engine_c(), _empty_facts(), test_irc_sp84_hc_001_four_cases(), test_irc_sp84_sc_001_four_cases(), test_irc_sp84_vc_001_four_cases(), Curve
 
-### Community 35 - "frontend/package.json (devDependencies)"
-Cohesion: 0.15
-Nodes (13): devDependencies, jsdom@^26.0.0, tailwindcss@^4.0.0, @tailwindcss/postcss@^4.0.0, @testing-library/react@^16.3.0, @types/react-dom@^19.1.0, typescript@^5.7.2, vitest@^3.0.5 (+5 more)
+### Community 35 - "backend/dpr_auditai (record_audit_event())"
+Cohesion: 0.21
+Nodes (3): list_disambiguation(), resolve_disambiguation(), record_audit_event()
 
-### Community 36 - "frontend/src (disambiguation/page.tsx)"
+### Community 36 - "backend/dpr_auditai (engine_a.py)"
 Cohesion: 0.29
-Nodes (10): DisambiguationPage(), handleResolve(), DisambiguationQueue(), DisambiguationQueueProps, sampleMatches, getProjectSummary(), listDisambiguation(), resolveDisambiguation() (+2 more)
+Nodes (5): SevenPointEvidence, CandidateFinding, _convert_nirikshak_evidence(), run_engine_a(), test_verifier_four_modes()
 
-### Community 37 - "backend/dpr_auditai (exports.py)"
-Cohesion: 0.22
-Nodes (3): get_vault(), download_export(), get_export_seal()
+### Community 37 - "backend/dpr_auditai (structure_linker.py)"
+Cohesion: 0.31
+Nodes (5): Structure, UncertainMatch, link_structures(), LinkResult, run_prelink_r008()
 
-### Community 38 - "backend/dpr_auditai (documents.py)"
-Cohesion: 0.24
-Nodes (3): list_documents(), patch_document_authority(), upload_documents()
-
-### Community 39 - "backend/dpr_auditai (findings.py)"
-Cohesion: 0.25
-Nodes (3): list_findings(), patch_finding_status(), render_evidence()
-
-### Community 40 - "nirikshak/nirikshak (extract_alignment_curves())"
+### Community 38 - "nirikshak/nirikshak (extract_alignment_curves())"
 Cohesion: 0.24
 Nodes (6): extract_alignment_curves(), _cell(), extract_curves(), extract_vertical_curves(), _sheet_header(), VerticalCurve
 
-### Community 41 - "frontend/package.json (package.json)"
-Cohesion: 0.20
-Nodes (9): eslint@^9.18.0, eslint-config-next@15.5.0, @types/node@^22.10.0, name, private, version, eslint, eslint-config-next (+1 more)
-
-### Community 44 - "nirikshak/nirikshak (Structure)"
-Cohesion: 0.22
-Nodes (3): Structure, default_bundle_dir(), RuleNullSafetyTests
-
-### Community 45 - "frontend/eslint.config.mjs (eslint.config.mjs)"
-Cohesion: 0.25
-Nodes (6): compat, __dirname, eslintConfig, __filename, @eslint/eslintrc@^3.2.0, @eslint/eslintrc
-
-### Community 48 - "frontend/package.json (dependencies)"
-Cohesion: 0.29
-Nodes (7): dependencies, next@15.5.0, pdfjs-dist@4.10.38, react@19.1.0, react-dom@19.1.0, pdfjs-dist, react-dom
-
-### Community 50 - "frontend/package.json (scripts)"
-Cohesion: 0.33
-Nodes (6): scripts, build, dev, lint, start, test
+### Community 42 - "frontend/src (exports/page.tsx)"
+Cohesion: 0.36
+Nodes (7): ExportsPage(), handleDownload(), AuditTrailTable(), exportUrl(), AuditLogItem, ProjectSummary, SignoffSeal
 
 ## Knowledge Gaps
 - **4 isolated node(s):** `dpr-auditai-backend`, `Isolated Ground Truth Evaluation Docs (ground_truth/README.md)`, `7-Point Evidence Verifier`, `NIRIKSHAK 19-Rule Deterministic Engine (R001-R019)`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 364 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 367 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Project` connect `backend/dpr_auditai (Project)` to `backend/dpr_auditai (db/models.py)`, `backend/dpr_auditai (Settings)`, `backend/dpr_auditai (exports.py)`, `backend/dpr_auditai (documents.py)`, `backend/dpr_auditai (findings.py)`, `backend/dpr_auditai (schemas.py)`, `backend/dpr_auditai (worker.py)`, `backend/dpr_auditai (deps.py)`, `backend/dpr_auditai (main.py)`, `backend/dpr_auditai (VaultService)`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
+- **Why does `Project` connect `backend/dpr_auditai (Project)` to `backend/dpr_auditai (db/models.py)`, `backend/dpr_auditai (document_registry.py)`, `backend/dpr_auditai (record_audit_event())`, `backend/dpr_auditai (structure_linker.py)`, `backend/dpr_auditai (uuid)`, `backend/dpr_auditai (sqlalchemy)`, `backend/dpr_auditai (deps.py)`, `backend/tests (test_postgres_live_rls.py)`, `backend/dpr_auditai (worker.py)`, `backend/dpr_auditai (findings.py)`?**
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
 - **Are the 44 inferred relationships involving `BundleFacts` (e.g. with `run_engine_a()` and `run_engine_b()`) actually correct?**
   _`BundleFacts` has 44 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `dpr-auditai-backend`, `Isolated Ground Truth Evaluation Docs (ground_truth/README.md)`, `7-Point Evidence Verifier` to the rest of the system?**
   _4 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `backend/dpr_auditai (db/models.py)` be split into smaller, more focused modules?**
-  _Cohesion score 0.06077606358111267 - nodes in this community are weakly interconnected._
-- **Why does `execute_audit_pipeline()` connect `backend/dpr_auditai (worker.py)` to `backend/dpr_auditai (db/models.py)`, `backend/dpr_auditai (Settings)`, `backend/tests (run_engine_c())`, `backend/dpr_auditai (router.py)`, `nirikshak/nirikshak (extract_alignment_curves())`, `backend/dpr_auditai (reports.py)`, `backend/dpr_auditai (deps.py)`, `backend/dpr_auditai (typing)`, `backend/dpr_auditai (Project)`, `backend/dpr_auditai (VaultService)`, `backend/dpr_auditai (nirikshak_bridge.py)`, `backend/dpr_auditai (security/__init__.py)`, `backend/dpr_auditai (seven_point.py)`?**
-  _High betweenness centrality (0.032) - this node is a cross-community bridge._
-- **Are the 35 inferred relationships involving `Project` (e.g. with `get_project_scope()` and `get_audit_status()`) actually correct?**
-  _`Project` has 35 INFERRED edges - model-reasoned connections that need verification._
-- **Should `backend/dpr_auditai (Settings)` be split into smaller, more focused modules?**
-  _Cohesion score 0.06572769953051644 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05622489959839357 - nodes in this community are weakly interconnected._
+- **Why does `execute_audit_pipeline()` connect `backend/dpr_auditai (worker.py)` to `backend/dpr_auditai (db/models.py)`, `backend/dpr_auditai (document_registry.py)`, `backend/tests (run_engine_c())`, `backend/dpr_auditai (router.py)`, `backend/dpr_auditai (engine_a.py)`, `backend/dpr_auditai (uuid)`, `nirikshak/nirikshak (extract_alignment_curves())`, `backend/dpr_auditai (structure_linker.py)`, `backend/dpr_auditai (record_audit_event())`, `backend/dpr_auditai (EvidenceVerifier)`, `backend/dpr_auditai (deps.py)`, `backend/dpr_auditai (Project)`, `backend/dpr_auditai (Settings)`, `backend/dpr_auditai (spatial.py)`, `backend/dpr_auditai (nirikshak_bridge.py)`, `backend/dpr_auditai (boq.py)`?**
+  _High betweenness centrality (0.030) - this node is a cross-community bridge._
+- **Are the 37 inferred relationships involving `Project` (e.g. with `get_project_scope()` and `get_audit_status()`) actually correct?**
+  _`Project` has 37 INFERRED edges - model-reasoned connections that need verification._
+- **Should `backend/dpr_auditai (document_registry.py)` be split into smaller, more focused modules?**
+  _Cohesion score 0.058385093167701865 - nodes in this community are weakly interconnected._

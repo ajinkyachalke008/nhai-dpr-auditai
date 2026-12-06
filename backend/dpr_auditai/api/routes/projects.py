@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import Settings
 from ...core.schemas import CompletenessCheckRead, ProjectCreate, ProjectRead
-from ...db.models import AuditLog, AuditRun, CompletenessCheck, Finding, Project, ProjectMembership, Structure
+from ...db.models import AuditLog, AuditRun, CompletenessCheck, Document, Finding, Project, ProjectMembership, Structure
+from ...engines.rule_catalog import RULE_CATALOG
+from ...registry.document_registry import stage_and_register_upload
 from ...security import UserContext, VaultService, record_audit_event, require_role
-from ..deps import get_current_user, get_db, get_project_scope, get_vault
+from ..deps import get_app_settings, get_current_user, get_db, get_project_scope, get_session_maker, get_vault
+from ..worker import execute_audit_pipeline
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -70,6 +75,115 @@ async def create_project(
         details={"code": body.code, "project_type": body.project_type},
     )
     return proj
+
+
+@router.post("/seed-sample", status_code=status.HTTP_202_ACCEPTED)
+async def seed_nh753b_sample(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    user: UserContext = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    vault: VaultService = Depends(get_vault),
+    settings: Settings = Depends(get_app_settings),
+) -> dict:
+    """Create or open the pre-built NH-753B sample bundle workspace and run its deterministic audit."""
+    require_role(user.global_role, ("reviewing_officer", "admin"))
+    sample_dir = Path(__file__).resolve().parents[4] / "nirikshak" / "samples" / "nh-753b-sample"
+    if not sample_dir.is_dir():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NH-753B sample bundle directory not found")
+
+    existing = (
+        await db.execute(select(Project).where(Project.code == "NH-753B", Project.deleted_at.is_(None)))
+    ).scalar_one_or_none()
+    if existing is not None:
+        mem = (
+            await db.execute(
+                select(ProjectMembership).where(
+                    ProjectMembership.project_id == existing.project_id,
+                    ProjectMembership.user_id == user.user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if mem is None:
+            db.add(ProjectMembership(project_id=existing.project_id, user_id=user.user_id, role=user.global_role))
+        latest_run = (
+            await db.execute(
+                select(AuditRun).where(AuditRun.project_id == existing.project_id).order_by(desc(AuditRun.started_at)).limit(1)
+            )
+        ).scalar_one_or_none()
+        if latest_run is not None and latest_run.status == "completed":
+            return {
+                "project_id": str(existing.project_id),
+                "code": existing.code,
+                "run_id": str(latest_run.run_id),
+                "status": latest_run.status,
+                "already_seeded": True,
+            }
+        proj = existing
+    else:
+        pid = uuid.uuid4()
+        proj = Project(
+            project_id=pid,
+            code="NH-753B",
+            name="GJ/MH Border - Sagbara - Dediapada - Netrang (Sample Bundle)",
+            project_type="HAM",
+            lane_upgrade="2_TO_4_LANE",
+            wrapped_dek=vault.generate_wrapped_dek(pid),
+            retention_days=365,
+            created_by=user.user_id,
+        )
+        db.add(proj)
+        await db.flush()
+        db.add(ProjectMembership(project_id=pid, user_id=user.user_id, role=user.global_role))
+        await record_audit_event(
+            db,
+            project_id=pid,
+            actor_id=user.user_id,
+            action="PROJECT_CREATED",
+            resource_type="project",
+            resource_id=str(pid),
+            details={"code": proj.code, "project_type": proj.project_type, "source": "sample_seeder"},
+        )
+
+    existing_docs = (
+        await db.execute(select(Document).where(Document.project_id == proj.project_id))
+    ).scalars().all()
+    if not existing_docs:
+        sample_files = [
+            (fpath.name, fpath.read_bytes())
+            for fpath in sorted(sample_dir.iterdir())
+            if fpath.is_file() and fpath.suffix.lower() in (".pdf", ".xlsx", ".xlsm", ".pptx", ".kmz")
+        ]
+        await stage_and_register_upload(
+            db,
+            proj,
+            user.user_id,
+            sample_files,
+            status="approved",
+            vault=vault,
+            settings=settings,
+        )
+
+    run_id = uuid.uuid4()
+    run = AuditRun(
+        run_id=run_id,
+        project_id=proj.project_id,
+        triggered_by=user.user_id,
+        status="queued",
+        progress_pct=0,
+        current_stage="queued",
+    )
+    db.add(run)
+    await db.commit()
+    maker = get_session_maker(request)
+    background_tasks.add_task(execute_audit_pipeline, maker, settings, proj.project_id, run_id, user.user_id)
+    return {
+        "project_id": str(proj.project_id),
+        "code": proj.code,
+        "run_id": str(run_id),
+        "status": "queued",
+        "already_seeded": False,
+    }
 
 
 @router.get("/{pid}")
@@ -213,6 +327,102 @@ async def get_project_corridor(
         "curves_summary": corridor_meta.get("curves_summary", {"total_hcurves": 0, "total_vcurves": 0, "flagged_curves": []}),
         "structures": struct_points,
         "findings": finding_pins,
+    }
+
+
+@router.get("/{pid}/dashboard")
+async def get_project_dashboard(
+    ctx: tuple[AsyncSession, Project, str, UserContext] = Depends(get_project_scope),
+) -> dict:
+    """Return full NIRIKSHAK-style KPIs, 24-rule pass/fail coverage, and engineering comparisons."""
+    db, proj, role, _user = ctx
+    latest_run = (
+        await db.execute(select(AuditRun).where(AuditRun.project_id == proj.project_id).order_by(desc(AuditRun.started_at)).limit(1))
+    ).scalar_one_or_none()
+    metrics = dict(latest_run.metrics_json or {}) if latest_run else {}
+    overview = dict(metrics.get("overview", {}))
+
+    docs = list((await db.execute(select(Document).where(Document.project_id == proj.project_id))).scalars().all())
+    findings = list(
+        (
+            await db.execute(
+                select(Finding).where(
+                    Finding.project_id == proj.project_id,
+                    Finding.status.notin_(("superseded", "resolved_by_revision")),
+                )
+            )
+        ).scalars().all()
+    )
+    comp_rows: list[CompletenessCheck] = []
+    if latest_run is not None:
+        comp_rows = list(
+            (
+                await db.execute(
+                    select(CompletenessCheck).where(
+                        CompletenessCheck.project_id == proj.project_id,
+                        CompletenessCheck.audit_run_id == latest_run.run_id,
+                    )
+                )
+            ).scalars().all()
+        )
+
+    sev_counts: dict[str, int] = {"Critical": 0, "Major": 0, "Minor": 0, "Advisory": 0}
+    by_rule: dict[str, list[Finding]] = {}
+    for f in findings:
+        sev_counts[f.severity] = sev_counts.get(f.severity, 0) + 1
+        by_rule.setdefault(f.rule_id, []).append(f)
+
+    rule_outcomes: list[dict] = []
+    checks_passed = 0
+    for r in RULE_CATALOG:
+        matched = by_rule.get(r.rule_id, [])
+        passed = len(matched) == 0
+        if passed:
+            checks_passed += 1
+        rule_outcomes.append(
+            {
+                "rule_id": r.rule_id,
+                "legacy_rule_id": r.legacy_rule_id,
+                "engine": r.engine,
+                "title": r.title,
+                "standard": r.irc_morth_document,
+                "clause": r.exact_clause,
+                "severity": r.severity,
+                "passed": passed,
+                "observations_count": len(matched),
+                "finding_ids": [str(m.finding_id) for m in matched],
+            }
+        )
+
+    comp_counts: dict[str, int] = {}
+    for c in comp_rows:
+        comp_counts[c.state] = comp_counts.get(c.state, 0) + 1
+
+    pages_indexed = overview.get("pages_indexed")
+    if pages_indexed is None:
+        pages_indexed = sum(int(d.page_count or 0) for d in docs)
+
+    return {
+        "project": ProjectRead.model_validate(proj).model_dump(mode="json"),
+        "effective_role": role,
+        "latest_run": {
+            "run_id": str(latest_run.run_id),
+            "status": latest_run.status,
+            "progress_pct": latest_run.progress_pct,
+            "current_stage": latest_run.current_stage,
+        }
+        if latest_run
+        else None,
+        "documents_count": len(docs),
+        "pages_indexed": int(pages_indexed),
+        "checks_run": len(RULE_CATALOG),
+        "checks_passed": checks_passed if latest_run else 0,
+        "observations_count": len(findings),
+        "severity_counts": sev_counts,
+        "completeness_summary": comp_counts,
+        "compared_summary": overview.get("compared_summary", {}),
+        "rule_outcomes": rule_outcomes,
+        "corridor_summary": metrics.get("corridor", {}),
     }
 
 

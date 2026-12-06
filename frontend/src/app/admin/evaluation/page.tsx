@@ -24,6 +24,26 @@ export default function EvaluationPage() {
       }
     | undefined;
 
+  const harness = data?.synthetic_harness_isolated as
+    | {
+        baseline?: { observations: number; rules: string[] };
+        injected?: number;
+        detected?: number;
+        recall?: number;
+        precision?: number;
+        collateral_observations?: number;
+        cases?: Array<{
+          key: string;
+          description: string;
+          target_rule: string;
+          detected: boolean;
+          new_observations: number;
+          clean: boolean;
+        }>;
+      }
+    | null
+    | undefined;
+
   return (
     <div className="min-h-screen bg-[#F7F9FC]">
       <AppNav />
@@ -85,6 +105,49 @@ export default function EvaluationPage() {
                 ))}
               </tbody>
             </table>
+          </section>
+        )}
+
+        {harness && (
+          <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#1F3864]">
+                NIRIKSHAK Synthetic Defect-Injection Benchmark ({harness.detected ?? 0}/{harness.injected ?? 0} Detected)
+              </h2>
+              <div className="flex gap-3 text-xs font-semibold">
+                <span className="rounded bg-emerald-100 px-2.5 py-1 text-emerald-800">
+                  Recall: {((harness.recall ?? 0) * 100).toFixed(1)}%
+                </span>
+                <span className="rounded bg-emerald-100 px-2.5 py-1 text-emerald-800">
+                  Precision: {((harness.precision ?? 0) * 100).toFixed(1)}%
+                </span>
+                <span className="rounded bg-slate-100 px-2.5 py-1 text-slate-700">
+                  Collateral: {harness.collateral_observations ?? 0}
+                </span>
+              </div>
+            </div>
+            {harness.cases && harness.cases.length > 0 && (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 uppercase text-slate-500">
+                    <th className="py-2">Injected Fault</th>
+                    <th className="py-2">Target Rule</th>
+                    <th className="py-2">Detected</th>
+                    <th className="py-2">Zero Collateral</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {harness.cases.map((hc) => (
+                    <tr key={hc.key} className="border-b border-slate-100">
+                      <td className="py-2 text-slate-900">{hc.description}</td>
+                      <td className="py-2 font-mono font-semibold text-[#1F3864]">{hc.target_rule}</td>
+                      <td className="py-2 font-semibold text-emerald-700">{hc.detected ? "YES" : "NO"}</td>
+                      <td className="py-2 font-semibold text-emerald-700">{hc.clean ? "CLEAN" : "NOISE"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </section>
         )}
       </main>

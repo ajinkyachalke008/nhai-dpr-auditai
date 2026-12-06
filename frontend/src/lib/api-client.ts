@@ -7,8 +7,10 @@ import type {
   DocumentItem,
   EvaluationResponse,
   FindingItem,
+  ProjectDashboard,
   ProjectItem,
   ProjectSummary,
+  SeedSampleResponse,
   SignoffSeal,
   UncertainMatchItem,
 } from "./types";
@@ -176,4 +178,12 @@ export async function getCorridor(pid: string): Promise<CorridorData> {
 
 export async function getExportSeal(pid: string): Promise<SignoffSeal> {
   return apiFetch<SignoffSeal>(`/projects/${pid}/exports/seal`);
+}
+
+export async function getProjectDashboard(pid: string): Promise<ProjectDashboard> {
+  return apiFetch<ProjectDashboard>(`/projects/${pid}/dashboard`);
+}
+
+export async function seedSampleProject(): Promise<SeedSampleResponse> {
+  return apiFetch<SeedSampleResponse>("/projects/seed-sample", { method: "POST" });
 }

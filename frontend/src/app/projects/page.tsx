@@ -10,6 +10,7 @@ import {
   getStoredToken,
   getStoredUser,
   listProjects,
+  seedSampleProject,
   triggerAudit,
   uploadDocuments,
 } from "@/lib/api-client";
@@ -80,10 +81,57 @@ export default function ProjectsPage() {
     }
   }
 
+  async function handleLoadSampleBundle() {
+    setStatusMsg("Loading NH-753B sample bundle into encrypted vault and running audit...");
+    try {
+      const seeded = await seedSampleProject();
+      if (!seeded.already_seeded) {
+        let curStatus = seeded.status;
+        for (let i = 0; i < 30; i += 1) {
+          if (curStatus === "completed" || curStatus === "failed") break;
+          await new Promise((r) => setTimeout(r, 700));
+          const st = await getAuditStatus(seeded.project_id, seeded.run_id);
+          curStatus = st.status;
+          setStatusMsg(`NH-753B Sample Stage: ${st.current_stage} (${st.progress_pct}%)`);
+        }
+      }
+      router.push(`/projects/${seeded.project_id}`);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Failed to load NH-753B sample bundle");
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F9FC]">
       <AppNav />
       <main className="mx-auto max-w-7xl space-y-6 p-6">
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-blue-200 bg-white p-4 shadow-xs">
+          <div>
+            <h1 className="text-base font-bold text-[#1F3864]">NHAI DPR Audit Workspaces</h1>
+            <p className="text-xs text-slate-600">
+              Load the built-in NH-753B sample DPR bundle for immediate review, or upload a custom highway package below.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {user && canFinalizeFinding(user.global_role) && (
+              <button
+                type="button"
+                onClick={() => void handleLoadSampleBundle()}
+                className="rounded bg-[#1F3864] px-4 py-2 text-xs font-semibold text-white hover:bg-[#162848]"
+              >
+                Load NH-753B Sample Dashboard
+              </button>
+            )}
+            <a
+              href="http://127.0.0.1:8501"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Standalone NIRIKSHAK Console (:8501)
+            </a>
+          </div>
+        </section>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {user && canFinalizeFinding(user.global_role) && (
             <form onSubmit={handleCreate} className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
@@ -169,12 +217,18 @@ export default function ProjectsPage() {
                   <span className="font-bold text-slate-900">{p.code}</span> · {p.name}{" "}
                   <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs">{p.project_type}</span>
                 </div>
-                <div className="flex gap-3 text-xs font-semibold">
+                <div className="flex flex-wrap gap-3 text-xs font-semibold">
+                  <Link href={`/projects/${p.project_id}`} className="text-[#1F3864] hover:underline">
+                    Overview Dashboard
+                  </Link>
                   <Link href={`/projects/${p.project_id}/completeness`} className="text-[#1F3864] hover:underline">
                     Completeness
                   </Link>
                   <Link href={`/projects/${p.project_id}/disambiguation`} className="text-[#1F3864] hover:underline">
                     Disambiguation
+                  </Link>
+                  <Link href={`/projects/${p.project_id}/corridor`} className="text-[#1F3864] hover:underline">
+                    Corridor Map
                   </Link>
                   <Link href={`/projects/${p.project_id}/review`} className="text-emerald-700 hover:underline">
                     Review Inspector

@@ -215,4 +215,26 @@ async def test_corridor_endpoint_and_export_seal_api(tmp_path) -> None:
             assert dl_res.headers.get("X-DPR-AuditAI-Seal") == seal_res.json()["seal_sha256"]
             with zipfile.ZipFile(io.BytesIO(dl_res.content)) as zf:
                 assert any(n.startswith("word/media/") for n in zf.namelist())
+
+            # Verify dashboard endpoint & one-click NH-753B sample seeder
+            dash_res = await client.get(f"/api/v1/projects/{pid}/dashboard", headers=headers)
+            assert dash_res.status_code == 200
+            dash_data = dash_res.json()
+            assert dash_data["checks_run"] >= 19
+            assert len(dash_data["rule_outcomes"]) == dash_data["checks_run"]
+
+            seed_res = await client.post("/api/v1/projects/seed-sample", headers=headers)
+            assert seed_res.status_code == 202
+            seed_pid = seed_res.json()["project_id"]
+            seed_run = seed_res.json()["run_id"]
+            for _ in range(40):
+                st2 = await client.get(f"/api/v1/projects/{seed_pid}/audits/{seed_run}", headers=headers)
+                if st2.json()["status"] == "completed":
+                    break
+                import asyncio
+                await asyncio.sleep(0.1)
+            seed_dash = await client.get(f"/api/v1/projects/{seed_pid}/dashboard", headers=headers)
+            assert seed_dash.status_code == 200
+            assert seed_dash.json()["documents_count"] == 6
+            assert seed_dash.json()["observations_count"] >= 6
             assert isinstance(AuditRun.__tablename__, str)
