@@ -1,0 +1,91 @@
+{
+  "suite": "TEST-001..TEST-005 (Isolated Ground Truth)",
+  "verified_end_to_end": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "evidence_verification_rate": 1.0
+  },
+  "raw_engine_diagnostic": {
+    "total_raw_predictions": 5,
+    "total_verified_predictions": 5
+  },
+  "field_extraction_accuracy": 1.0,
+  "cases": [
+    {
+      "case_id": "TEST-001",
+      "expected_count": 0,
+      "verified_count": 0,
+      "raw_count": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "raw_recall": 1.0,
+      "evidence_verification_rate": 1.0,
+      "processing_time_sec": 1.8357,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "case_id": "TEST-002",
+      "expected_count": 2,
+      "verified_count": 2,
+      "raw_count": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "raw_recall": 1.0,
+      "evidence_verification_rate": 1.0,
+      "processing_time_sec": 0.6885,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "case_id": "TEST-003",
+      "expected_count": 2,
+      "verified_count": 2,
+      "raw_count": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "raw_recall": 1.0,
+      "evidence_verification_rate": 1.0,
+      "processing_time_sec": 0.2564,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "case_id": "TEST-004",
+      "expected_count": 1,
+      "verified_count": 1,
+      "raw_count": 1,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "raw_recall": 1.0,
+      "evidence_verification_rate": 1.0,
+      "processing_time_sec": 0.282,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    {
+      "case_id": "TEST-005",
+      "expected_count": 0,
+      "verified_count": 0,
+      "raw_count": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "raw_recall": 1.0,
+      "evidence_verification_rate": 1.0,
+      "processing_time_sec": 0.4364,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "expected": [
+    {
+      "rule_id": "ENG-B-ARITH-003",
+      "doc_type": "boq",
+      "chainage_m": null
+    },
+    {
+      "rule_id": "ENG-B-DUP-001",
+      "doc_type": "boq",
+      "chainage_m": null
+    }
+  ]
+}

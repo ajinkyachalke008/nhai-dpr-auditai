@@ -1,0 +1,9 @@
+{
+  "expected": [
+    {
+      "rule_id": "IRC-SP84-HC-001",
+      "doc_type": "alignment",
+      "chainage_m": 105200
+    }
+  ]
+}

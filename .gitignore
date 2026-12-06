@@ -1,0 +1,51 @@
+# Environments & secrets
+.env
+.env.*
+!.env.example
+
+# Python / Virtualenvs / Caches
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.mypy_cache/
+**/.mypy_cache/
+.ruff_cache/
+**/.ruff_cache/
+*.egg-info/
+**/*.egg-info/
+
+# Node / Next.js
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+coverage/
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Local databases, vaults, runtime artifacts & caches
+*.db
+*.sqlite
+*.sqlite3
+*.pkl
+*.log
+vault_data/
+**/vault_data/
+.agent-cache/
+nirikshak/samples/
+nirikshak/outputs/
+nirikshak/graphify-out/
+tmp/
+
+# Machine-local graphify state & AST cache (keep graph.json, graph.html, GRAPH_REPORT.md)
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/cost.json
+graphify-out/manifest.json
+graphify-out/cache/
