@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  /* Institutional NHAI Palette */
   --nhai-navy: #142d4f;
   --nhai-deep: #0b1b32;
   --nhai-blue: #2864a6;
@@ -14,6 +15,19 @@
   --nhai-minor: #2563eb;
   --nhai-advisory: #64748b;
   --nhai-success: #16835d;
+
+  /* Edge, Shadow & Radii Design Tokens */
+  --border-subtle: rgba(20, 45, 79, 0.11);
+  --border-hover: rgba(40, 100, 166, 0.36);
+  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --shadow-card: 0 1px 2px rgba(11, 27, 50, 0.04), 0 4px 12px rgba(11, 27, 50, 0.03);
+  --shadow-card-hover: 0 4px 10px rgba(11, 27, 50, 0.06), 0 10px 24px rgba(20, 45, 79, 0.06);
+  --shadow-cta: 0 2px 6px rgba(11, 27, 50, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --radius-panel: 12px;
+  --radius-card: 10px;
+  --dur-fast: 160ms;
+  --dur-panel: 260ms;
+  --ease-nhai: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 body {
@@ -23,6 +37,113 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+/* Barely visible technical survey grid for government engineering workbench feel */
+.dpr-blueprint-bg {
+  background-color: var(--nhai-bg);
+  background-image:
+    linear-gradient(to right, rgba(20, 45, 79, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 45, 79, 0.028) 1px, transparent 1px),
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(40, 100, 166, 0.04), transparent);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+}
+
+/* Edge & Surface Design System */
+.dpr-surface {
+  background-color: var(--nhai-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--inner-highlight), var(--shadow-card);
+  transition: border-color var(--dur-fast) var(--ease-nhai), box-shadow var(--dur-fast) var(--ease-nhai);
+}
+
+.dpr-kpi-card {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--nhai-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--inner-highlight), var(--shadow-card);
+  transition:
+    transform var(--dur-fast) var(--ease-nhai),
+    border-color var(--dur-fast) var(--ease-nhai),
+    box-shadow var(--dur-fast) var(--ease-nhai);
+}
+
+.dpr-kpi-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background-color: var(--nhai-blue);
+  opacity: 0.45;
+  transition: opacity var(--dur-fast) var(--ease-nhai);
+}
+
+.dpr-kpi-card[data-severity="success"]::before {
+  background-color: var(--nhai-success);
+  opacity: 0.8;
+}
+
+.dpr-kpi-card[data-severity="critical"]::before {
+  background-color: var(--nhai-critical);
+  opacity: 0.85;
+}
+
+.dpr-kpi-card[data-severity="major"]::before {
+  background-color: var(--nhai-major);
+  opacity: 0.85;
+}
+
+.dpr-kpi-card[data-severity="minor"]::before {
+  background-color: var(--nhai-minor);
+  opacity: 0.75;
+}
+
+.dpr-kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+  box-shadow: var(--inner-highlight), var(--shadow-card-hover);
+}
+
+.dpr-kpi-card:hover::before {
+  opacity: 1;
+}
+
+/* Distinctive Primary CTA Button Treatment */
+.dpr-primary-cta {
+  background: linear-gradient(135deg, #2864a6 0%, #142d4f 100%);
+  border: 1px solid rgba(230, 162, 60, 0.65);
+  box-shadow: var(--shadow-cta);
+  color: #ffffff;
+  transition:
+    transform var(--dur-fast) var(--ease-nhai),
+    box-shadow var(--dur-fast) var(--ease-nhai),
+    border-color var(--dur-fast) var(--ease-nhai);
+}
+
+.dpr-primary-cta:hover {
+  transform: translateY(-1px);
+  border-color: #e6a23c;
+  box-shadow: 0 6px 16px rgba(11, 27, 50, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.dpr-primary-cta:active {
+  transform: scale(0.99);
+}
+
+.dpr-primary-cta:focus-visible {
+  outline: 2px solid #e6a23c;
+  outline-offset: 2px;
+}
+
+/* Refined Section Divider */
+.dpr-section-divider {
+  position: relative;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(20, 45, 79, 0.14) 15%, rgba(20, 45, 79, 0.14) 85%, transparent);
+}
+
+/* Motion Language Keyframes */
 @keyframes dprFadeSlideIn {
   from {
     opacity: 0;
@@ -43,12 +164,24 @@ body {
   }
 }
 
+@keyframes dprBrandPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.85;
+  }
+}
+
 .dpr-enter {
-  animation: dprFadeSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: dprFadeSlideIn var(--dur-panel) var(--ease-nhai) both;
 }
 
 .dpr-enter-slow {
-  animation: dprFadeSlideIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: dprFadeSlideIn 320ms var(--ease-nhai) both;
 }
 
 .dpr-route-draw {
@@ -57,12 +190,20 @@ body {
   animation: dprDrawRoute 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.dpr-brand-pulse {
+  animation: dprBrandPulse 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dpr-enter,
   .dpr-enter-slow,
-  .dpr-route-draw {
+  .dpr-route-draw,
+  .dpr-brand-pulse,
+  .dpr-kpi-card,
+  .dpr-primary-cta {
     animation: none !important;
     transition: none !important;
+    transform: none !important;
   }
   * {
     scroll-behavior: auto !important;

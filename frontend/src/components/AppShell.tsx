@@ -21,6 +21,7 @@ import {
   IconTarget,
   IconX,
 } from "./ui/Icons";
+import { BrandMark } from "./ui/BrandMark";
 
 interface AppShellProps {
   projectId?: string;
@@ -156,18 +157,12 @@ export function AppShell({
   const SidebarContent = (
     <div className="flex h-full flex-col bg-[#0B1B32] text-slate-200">
       {/* Brand section */}
-      <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
-        <Link href="/projects" className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#2864A6] text-white shadow-xs">
-            <IconRoute className="h-4 w-4 text-[#E6A23C]" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <div className="truncate text-sm font-extrabold tracking-tight text-white">DPR-AuditAI</div>
-              <div className="truncate text-[10px] font-medium tracking-wide text-slate-400">
-                NHAI Verification Workbench
-              </div>
-            </div>
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+        <Link href="/projects" className="flex items-center overflow-hidden">
+          {collapsed ? (
+            <BrandMark variant="compact" size={32} />
+          ) : (
+            <BrandMark variant="primary" size={34} subtitle="NHAI Verification Workbench" />
           )}
         </Link>
         <button
@@ -206,14 +201,14 @@ export function AppShell({
                     href={item.href}
                     title={collapsed ? item.label : undefined}
                     onClick={() => setMobileOpen(false)}
-                    className={`group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition duration-150 ${
+                    className={`group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-all duration-150 ${
                       item.active
-                        ? "border-l-2 border-[#E6A23C] bg-[#2864A6]/25 font-semibold text-white"
+                        ? "border-l-2 border-[#E6A23C] bg-[#2864A6]/25 font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                         : "border-l-2 border-transparent text-slate-300 hover:bg-white/5 hover:text-white"
                     } ${collapsed ? "justify-center px-0" : ""}`}
                   >
                     <Icon
-                      className={`h-4 w-4 shrink-0 ${
+                      className={`h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 ${
                         item.active ? "text-[#E6A23C]" : "text-slate-400 group-hover:text-slate-200"
                       }`}
                     />
@@ -247,7 +242,7 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB] text-[#172B45]">
+    <div className="dpr-blueprint-bg flex min-h-screen text-[#172B45]">
       {/* Desktop collapsible rail */}
       <aside
         className={`hidden shrink-0 transition-[width] duration-200 ease-out lg:block ${

@@ -30,7 +30,7 @@ export function CompletenessMatrix({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+      <section className="dpr-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#142D4F]">Document Completeness Matrix</h2>
           <div className="flex flex-wrap gap-1.5 text-xs">
@@ -85,7 +85,7 @@ export function CompletenessMatrix({
         )}
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+      <section className="dpr-surface p-4">
         <h2 className="mb-3 text-base font-bold text-[#1F3864]">Document Registry & Authority Precedence</h2>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">

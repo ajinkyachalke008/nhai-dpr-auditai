@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { clearAuthSession, getStoredUser } from "@/lib/api-client";
-import { IconLogOut, IconRoute, IconShieldCheck } from "./ui/Icons";
+import { IconLogOut, IconShieldCheck } from "./ui/Icons";
+import { BrandMark } from "./ui/BrandMark";
 
 interface AppNavProps {
   projectId?: string;
@@ -30,14 +31,8 @@ export function AppNav({ projectId, projectCode }: AppNavProps) {
     <header className="border-b border-slate-200 bg-[#0B1B32] text-white">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
         <div className="flex items-center gap-5">
-          <Link href="/projects" className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded bg-[#2864A6]">
-              <IconRoute className="h-4 w-4 text-[#E6A23C]" />
-            </span>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight text-white">DPR-AuditAI</div>
-              <div className="text-[10px] text-slate-400">NHAI Verification Workbench</div>
-            </div>
+          <Link href="/projects" className="flex items-center">
+            <BrandMark variant="primary" size={30} subtitle="NHAI Verification Workbench" />
           </Link>
           {projectCode && (
             <span className="rounded bg-[#2864A6]/30 px-2.5 py-0.5 font-mono text-xs font-bold text-[#E6A23C]">

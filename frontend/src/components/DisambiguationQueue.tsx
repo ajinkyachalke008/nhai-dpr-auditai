@@ -21,7 +21,7 @@ export function DisambiguationQueue({ items, userRole, onResolve }: Disambiguati
 
   if (items.length === 0) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
+      <div className="dpr-surface p-4 text-sm text-slate-500">
         No ambiguous structure matches queued.
       </div>
     );
@@ -30,7 +30,7 @@ export function DisambiguationQueue({ items, userRole, onResolve }: Disambiguati
   return (
     <div className="space-y-4">
       {items.map((item) => (
-        <div key={item.match_id} className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+        <div key={item.match_id} className="dpr-surface p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="rounded bg-[#1F3864] px-2 py-0.5 text-xs font-semibold text-white">

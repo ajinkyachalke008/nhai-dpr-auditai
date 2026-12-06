@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { AnimatedNumber } from "@/components/ui/MotionPrimitives";
+import { DprErrorBanner, DprLoadingState } from "@/components/ui/StateViews";
 import { getEvaluation } from "@/lib/api-client";
 import type { EvaluationResponse } from "@/lib/types";
 
@@ -50,38 +51,52 @@ export default function EvaluationPage() {
       subtitle="Measured performance across isolated Ground-Truth cases (TEST-001..TEST-005) and 12/12 defect injection harness."
     >
       {error && (
-        <p role="alert" className="rounded border border-[#DC3545]/30 bg-red-50 p-3 text-xs text-[#DC3545]">
-          {error}
-        </p>
+        <DprErrorBanner
+          title="Evaluation Benchmark Unavailable"
+          message={error}
+          onRetry={() => {
+            setError(null);
+            void getEvaluation()
+              .then(setData)
+              .catch((err) => setError(err instanceof Error ? err.message : "Failed to load evaluation"));
+          }}
+        />
+      )}
+
+      {!data && !error && (
+        <DprLoadingState
+          label="Loading verification accuracy benchmark..."
+          detail="Fetching TEST-001..TEST-005 metrics and defect-injection harness results"
+        />
       )}
 
       {gt?.verified_end_to_end && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="dpr-enter grid grid-cols-2 gap-4 sm:grid-cols-5">
+          <div className="dpr-kpi-card p-4">
             <div className="text-[11px] font-semibold uppercase text-[#64748B]">Extraction Accuracy</div>
             <div className="mt-1 text-2xl font-bold text-[#142D4F]">
               <AnimatedNumber value={Math.round((gt.field_extraction_accuracy ?? 1) * 100)} />%
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div data-severity="success" className="dpr-kpi-card p-4">
             <div className="text-[11px] font-semibold uppercase text-[#64748B]">Verified Precision</div>
             <div className="mt-1 text-2xl font-bold text-[#16835D]">
               {((gt.verified_end_to_end.precision ?? 0) * 100).toFixed(1)}%
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div data-severity="success" className="dpr-kpi-card p-4">
             <div className="text-[11px] font-semibold uppercase text-[#64748B]">Verified Recall</div>
             <div className="mt-1 text-2xl font-bold text-[#16835D]">
               {((gt.verified_end_to_end.recall ?? 0) * 100).toFixed(1)}%
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="dpr-kpi-card p-4">
             <div className="text-[11px] font-semibold uppercase text-[#64748B]">F1 Score</div>
             <div className="mt-1 text-2xl font-bold text-[#142D4F]">
               {((gt.verified_end_to_end.f1 ?? 0) * 100).toFixed(1)}%
             </div>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="dpr-kpi-card p-4">
             <div className="text-[11px] font-semibold uppercase text-[#64748B]">Evidence Verif. Rate</div>
             <div className="mt-1 text-2xl font-bold text-[#142D4F]">
               {((gt.verified_end_to_end.evidence_verification_rate ?? 0) * 100).toFixed(1)}%
@@ -91,7 +106,7 @@ export default function EvaluationPage() {
       )}
 
       {gt?.cases && gt.cases.length > 0 && (
-        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+        <section className="dpr-surface p-5">
           <h2 className="mb-3 text-sm font-bold text-[#142D4F]">
             Isolated Ground-Truth Suite (n = {gt.cases.length} Bundles)
           </h2>
@@ -123,7 +138,7 @@ export default function EvaluationPage() {
       )}
 
       {harness && (
-        <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+        <section className="dpr-surface space-y-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[#142D4F]">
               NIRIKSHAK Defect-Injection Benchmark ({harness.detected ?? 0}/{harness.injected ?? 0} Detected)

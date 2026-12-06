@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0B1B32"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#2864A6" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Document frame -->
+  <path d="M18 13H39L47 21V51H18V13Z" fill="#142D4F" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="1.5"/>
+  <path d="M39 13V21H47" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Sweeping highway alignment -->
+  <path d="M21 44C26 35 32 30 43 26" stroke="#2864A6" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M21 44C26 35 32 30 43 26" stroke="#E6A23C" stroke-width="1.25" stroke-dasharray="3 3" stroke-linecap="round"/>
+  <!-- Verification checkmark -->
+  <circle cx="43" cy="43" r="9.5" fill="#16835D" stroke="#0B1B32" stroke-width="2"/>
+  <path d="M39 43L41.8 45.8L47.2 40.2" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

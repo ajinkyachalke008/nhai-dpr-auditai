@@ -115,11 +115,11 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
   }, [corridor.kmz_tracks, corridor.kmz_markers]);
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
+    <div className="dpr-enter space-y-6">
+      <section className="dpr-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-[#1F3864]">
+            <h2 className="text-base font-bold text-[#142D4F]">
               Chainage Straight-Line Diagram (SLD) — {corridor.project_code}
             </h2>
             <p className="text-xs text-slate-600">
@@ -381,10 +381,10 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
         )}
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
+      <section className="dpr-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-[#1F3864]">Offline KMZ Geo-Alignment Vector Plot</h3>
+            <h3 className="text-sm font-bold text-[#142D4F]">Offline KMZ Geo-Alignment Vector Plot</h3>
             <p className="text-xs text-slate-600">
               Air-gapped SVG projection from uploaded KMZ placemarks (zero external map tile calls).
             </p>

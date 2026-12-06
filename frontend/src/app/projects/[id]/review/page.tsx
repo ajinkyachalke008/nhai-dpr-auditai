@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { EvidenceInspectorPdfJs } from "@/components/EvidenceInspectorPdfJs";
 import { FindingStatusPanel } from "@/components/FindingStatusPanel";
 import { SeverityBadge } from "@/components/ui/MotionPrimitives";
+import { DprEmptyState } from "@/components/ui/StateViews";
 import {
   getProjectSummary,
   listDocuments,
@@ -80,12 +81,15 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="dpr-enter grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-2 lg:col-span-5">
           {findings.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-[#64748B]">
-              No findings match the current filter.
-            </div>
+            <DprEmptyState
+              title="No matching observations"
+              description="No findings match the active engine filter. Switch back to All Engines to inspect all findings."
+              actionLabel={engineFilter ? "Show All Engines" : undefined}
+              onAction={engineFilter ? () => setEngineFilter("") : undefined}
+            />
           ) : (
             findings.map((f) => (
               <button
@@ -95,7 +99,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                 className={`w-full rounded-lg border p-3.5 text-left transition duration-150 ${
                   f.finding_id === activeFinding?.finding_id
                     ? "border-[#2864A6] bg-blue-50/50 shadow-xs"
-                    : "border-slate-200 bg-white hover:border-slate-300"
+                    : "dpr-surface hover:border-[#2864A6]/35"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">

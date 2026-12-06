@@ -10,6 +10,8 @@ import { FindingStatusPanel } from "@/components/FindingStatusPanel";
 import {
   IconAlertTriangle,
   IconCheckCircle,
+  IconChevronRight,
+  IconDownload,
   IconFileCheck,
   IconFolder,
   IconSearchDoc,
@@ -17,6 +19,7 @@ import {
   IconSliders,
 } from "@/components/ui/Icons";
 import { AnimatedNumber, SeverityBadge, StatusBadge } from "@/components/ui/MotionPrimitives";
+import { DprEmptyState, DprErrorBanner, DprLoadingState } from "@/components/ui/StateViews";
 import {
   exportUrl,
   getCompleteness,
@@ -88,10 +91,12 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [showAll24, setShowAll24] = useState<boolean>(false);
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     if (!activeProjectId) return;
+    setLoading(true);
     setError(null);
     try {
       const [d, f, docList, comp, dis, cor, sl, lg] = await Promise.all([
@@ -115,6 +120,8 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
       setSelectedFindingId((prev) => (prev && f.some((x) => x.finding_id === prev) ? prev : f[0]?.finding_id ?? null));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load DPR console telemetry");
+    } finally {
+      setLoading(false);
     }
   }, [activeProjectId]);
 
@@ -249,13 +256,25 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
   const sevs = dash?.severity_counts ?? {};
   const displayedRules = showAll24 ? dash?.rule_outcomes ?? [] : coreOutcomes;
   const minorAdvisoryTotal = (sevs.Minor ?? 0) + (sevs.Advisory ?? 0);
+  const totalFindingsCount = Math.max(1, findings.length);
+
+  if (loading && !dash && !error) {
+    return (
+      <DprLoadingState
+        label="Loading NHAI verification workspace..."
+        detail="Synchronizing DPR telemetry, deterministic rule outcomes, and evidence references"
+      />
+    );
+  }
 
   return (
     <div className="dpr-enter space-y-6">
       {error && (
-        <div role="alert" className="rounded-lg border border-[#DC3545]/30 bg-red-50 p-3 text-xs font-medium text-[#DC3545]">
-          {error}
-        </div>
+        <DprErrorBanner
+          title="Verification Telemetry Unavailable"
+          message={error}
+          onRetry={() => void loadWorkspace()}
+        />
       )}
 
       {/* 7-Metric Engineering KPI Strip (explicit denominators + click navigation) */}
@@ -263,26 +282,26 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
         <button
           type="button"
           onClick={() => setTab("completeness")}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2864A6]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Documents</span>
-            <IconFolder className="h-3.5 w-3.5 text-[#2864A6]" />
+            <IconFolder className="h-3.5 w-3.5 text-[#2864A6] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
             <AnimatedNumber value={dash?.documents_count ?? 0} />
           </div>
-          <div className="text-[11px] text-[#64748B]">Uploaded & vaulted</div>
+          <div className="text-[11px] text-[#64748B]">Uploaded &amp; vaulted</div>
         </button>
 
         <button
           type="button"
           onClick={() => setTab("completeness")}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2864A6]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Pages Indexed</span>
-            <IconFileCheck className="h-3.5 w-3.5 text-[#2864A6]" />
+            <IconFileCheck className="h-3.5 w-3.5 text-[#2864A6] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
             <AnimatedNumber value={dash?.pages_indexed ?? 0} />
@@ -293,11 +312,11 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
         <button
           type="button"
           onClick={() => setTab("coverage")}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2864A6]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Checks Executed</span>
-            <IconSliders className="h-3.5 w-3.5 text-[#142D4F]" />
+            <IconSliders className="h-3.5 w-3.5 text-[#142D4F] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
             <AnimatedNumber value={coreOutcomes.length || 19} />
@@ -309,12 +328,13 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
         <button
           type="button"
+          data-severity="success"
           onClick={() => setTab("coverage")}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#16835D]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Checks Passed</span>
-            <IconCheckCircle className="h-3.5 w-3.5 text-[#16835D]" />
+            <IconCheckCircle className="h-3.5 w-3.5 text-[#16835D] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#16835D]">
             <AnimatedNumber value={corePassedCount} />
@@ -326,15 +346,16 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
         <button
           type="button"
+          data-severity="critical"
           onClick={() => {
             setSevFilter("Critical");
             setTab("observations");
           }}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#DC3545]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Critical</span>
-            <IconAlertTriangle className="h-3.5 w-3.5 text-[#DC3545]" />
+            <IconAlertTriangle className="h-3.5 w-3.5 text-[#DC3545] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#DC3545]">
             <AnimatedNumber value={sevs.Critical ?? 0} />
@@ -344,15 +365,16 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
         <button
           type="button"
+          data-severity="major"
           onClick={() => {
             setSevFilter("Major");
             setTab("observations");
           }}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#D97706]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Major</span>
-            <IconAlertTriangle className="h-3.5 w-3.5 text-[#D97706]" />
+            <IconAlertTriangle className="h-3.5 w-3.5 text-[#D97706] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#D97706]">
             <AnimatedNumber value={sevs.Major ?? 0} />
@@ -362,15 +384,16 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
         <button
           type="button"
+          data-severity="minor"
           onClick={() => {
             setSevFilter("ALL");
             setTab("observations");
           }}
-          className="group rounded-lg border border-slate-200 bg-white p-3.5 text-left transition duration-150 hover:-translate-y-0.5 hover:border-[#2563EB]/50 hover:shadow-xs"
+          className="dpr-kpi-card group p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
             <span>Minor / Advisory</span>
-            <IconShieldCheck className="h-3.5 w-3.5 text-[#2563EB]" />
+            <IconShieldCheck className="h-3.5 w-3.5 text-[#2563EB] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#2563EB]">
             <AnimatedNumber value={minorAdvisoryTotal} />
@@ -383,7 +406,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
       {/* Project Summary + Review Progress Split Row */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs lg:col-span-7">
+        <div className="dpr-surface p-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#142D4F]">
@@ -391,19 +414,19 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
               </h2>
               <p className="text-xs text-[#64748B]">{dash?.project.name ?? ""}</p>
             </div>
-            <span className="rounded bg-[#142D4F]/10 px-2.5 py-0.5 text-xs font-bold text-[#142D4F]">
+            <span className="rounded-md border border-[#142D4F]/15 bg-[#142D4F]/8 px-2.5 py-0.5 text-xs font-bold text-[#142D4F]">
               {dash?.project.project_type ?? "HAM"} · {(dash?.project.lane_upgrade ?? "").replace(/_/g, " ")}
             </span>
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+            <div className="rounded-md border border-slate-200/80 bg-[#F4F7FB] p-2.5">
               <div className="text-[10px] font-semibold uppercase text-[#64748B]">Design Chainage</div>
               <div className="mt-0.5 font-mono font-bold text-[#172B45]">
                 {fmtKm(dash?.project.design_start_m)} -&gt; {fmtKm(dash?.project.design_end_m)}
               </div>
             </div>
-            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+            <div className="rounded-md border border-slate-200/80 bg-[#F4F7FB] p-2.5">
               <div className="text-[10px] font-semibold uppercase text-[#64748B]">Design Length</div>
               <div className="mt-0.5 font-mono font-bold text-[#172B45]">
                 {cmp.design_length_km !== null && cmp.design_length_km !== undefined
@@ -411,7 +434,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                   : "N/A"}
               </div>
             </div>
-            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+            <div className="rounded-md border border-slate-200/80 bg-[#F4F7FB] p-2.5">
               <div className="text-[10px] font-semibold uppercase text-[#64748B]">Stated Length</div>
               <div className="mt-0.5 font-mono font-bold text-[#172B45]">
                 {cmp.stated_length_km !== null && cmp.stated_length_km !== undefined
@@ -419,23 +442,42 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                   : "N/A"}
               </div>
             </div>
-            <div className="rounded border border-slate-100 bg-[#F4F7FB] p-2.5">
+            <div className="rounded-md border border-slate-200/80 bg-[#F4F7FB] p-2.5">
               <div className="text-[10px] font-semibold uppercase text-[#64748B]">Pipeline Status</div>
               <div className="mt-0.5 font-semibold capitalize text-[#16835D]">
                 {dash?.latest_run?.status ?? "Ready"} ({dash?.latest_run?.progress_pct ?? 0}%)
               </div>
             </div>
           </div>
+
+          {/* Horizontal Engineering Alignment Datum Strip */}
+          <div className="mt-3 flex items-center gap-2.5 rounded-md border border-slate-200/70 bg-[#F8FAFC] px-3 py-2 text-[11px]">
+            <span className="shrink-0 font-mono font-bold text-[#142D4F]">
+              Km {fmtKm(dash?.project.design_start_m)}
+            </span>
+            <div className="relative flex flex-1 items-center">
+              <div className="h-[3px] w-full rounded-full bg-[#142D4F]/18" />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-1 h-[1.5px] border-t border-dashed border-[#E6A23C]"
+              />
+              <span className="absolute left-0 h-2 w-2 rounded-full border border-white bg-[#2864A6]" />
+              <span className="absolute right-0 h-2 w-2 rounded-full border border-white bg-[#16835D]" />
+            </div>
+            <span className="shrink-0 font-mono font-bold text-[#142D4F]">
+              Km {fmtKm(dash?.project.design_end_m)}
+            </span>
+          </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs lg:col-span-5">
+        <div className="dpr-surface p-4 lg:col-span-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#142D4F]">Officer Review Progress</h2>
             <span className="text-[11px] font-semibold text-[#64748B]">
               {officerFinalizedCount}/{findings.length} finalized
             </span>
           </div>
-          <div className="mt-3 space-y-2.5 text-xs">
+          <div className="mt-3 space-y-3 text-xs">
             <div>
               <div className="flex justify-between text-[#64748B]">
                 <span>Rule Checks Passed (Core 19)</span>
@@ -446,7 +488,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full bg-[#16835D] transition-[width] duration-300"
-                  style={{ width: `${((corePassedCount) / Math.max(1, coreOutcomes.length || 19)) * 100}%` }}
+                  style={{ width: `${(corePassedCount / Math.max(1, coreOutcomes.length || 19)) * 100}%` }}
                 />
               </div>
             </div>
@@ -467,9 +509,48 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                 />
               </div>
             </div>
+
+            {findings.length > 0 && (
+              <div className="border-t border-slate-100 pt-2">
+                <div className="mb-1 flex items-center justify-between text-[11px] text-[#64748B]">
+                  <span>Severity Composition</span>
+                  <span className="font-mono text-[10px]">
+                    C:{sevs.Critical ?? 0} · M:{sevs.Major ?? 0} · m:{sevs.Minor ?? 0} · A:{sevs.Advisory ?? 0}
+                  </span>
+                </div>
+                <div className="flex h-1.5 overflow-hidden rounded-full bg-slate-100">
+                  {(sevs.Critical ?? 0) > 0 && (
+                    <div
+                      className="bg-[#DC3545]"
+                      style={{ width: `${((sevs.Critical ?? 0) / totalFindingsCount) * 100}%` }}
+                    />
+                  )}
+                  {(sevs.Major ?? 0) > 0 && (
+                    <div
+                      className="bg-[#D97706]"
+                      style={{ width: `${((sevs.Major ?? 0) / totalFindingsCount) * 100}%` }}
+                    />
+                  )}
+                  {(sevs.Minor ?? 0) > 0 && (
+                    <div
+                      className="bg-[#2563EB]"
+                      style={{ width: `${((sevs.Minor ?? 0) / totalFindingsCount) * 100}%` }}
+                    />
+                  )}
+                  {(sevs.Advisory ?? 0) > 0 && (
+                    <div
+                      className="bg-[#64748B]"
+                      style={{ width: `${((sevs.Advisory ?? 0) / totalFindingsCount) * 100}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
+
+      <div className="dpr-section-divider" />
 
       {/* Unified Workbench Tabs */}
       <div role="tablist" aria-label="Audit Console Views" className="flex flex-wrap gap-1 border-b border-slate-200">
@@ -503,7 +584,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
       {tab === "observations" && (
         <div className="dpr-enter space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
+          <div className="dpr-surface flex flex-wrap items-center justify-between gap-3 p-3">
             <div className="flex flex-wrap gap-1.5 text-xs">
               {["ALL", "Critical", "Major", "Minor", "Advisory"].map((sv) => (
                 <button
@@ -545,9 +626,19 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
           </div>
 
           {shownFindings.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-6 text-center text-xs text-[#64748B]">
-              No observations match the selected filter or search query.
-            </div>
+            <DprEmptyState
+              title="No matching observations"
+              description="Adjust your severity filter or clear the search query to inspect all extracted verification observations."
+              actionLabel={sevFilter !== "ALL" || searchTerm ? "Reset Filters" : undefined}
+              onAction={
+                sevFilter !== "ALL" || searchTerm
+                  ? () => {
+                      setSevFilter("ALL");
+                      setSearchTerm("");
+                    }
+                  : undefined
+              }
+            />
           ) : (
             <div className="space-y-3">
               {shownFindings.map((f) => {
@@ -558,7 +649,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                 return (
                   <article
                     key={f.finding_id}
-                    className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-slate-300"
+                    className="dpr-surface p-4 hover:border-[#2864A6]/35"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
@@ -580,11 +671,17 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                       <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
+                          aria-expanded={isExpanded}
                           onClick={() =>
                             setExpandedIds((prev) => ({ ...prev, [f.finding_id]: !prev[f.finding_id] }))
                           }
-                          className="rounded border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#64748B] hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#64748B] transition hover:bg-slate-50 hover:text-[#142D4F]"
                         >
+                          <IconChevronRight
+                            className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                              isExpanded ? "rotate-90" : ""
+                            }`}
+                          />
                           {isExpanded ? "Hide Details" : "Details"}
                         </button>
                         <button
@@ -632,7 +729,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
       {tab === "coverage" && (
         <div className="dpr-enter space-y-5">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="dpr-surface p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-[#64748B]">
                 Displaying{" "}
@@ -692,7 +789,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="dpr-surface p-4">
             <h3 className="text-sm font-bold text-[#142D4F]">What Was Actually Compared</h3>
             <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
               <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
@@ -729,7 +826,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
       {tab === "accuracy" && (
         <div className="dpr-enter space-y-4">
           {harness && (
-            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="dpr-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[#142D4F]">
                   Synthetic Defect-Injection Benchmark ({harness.detected ?? 0}/{harness.injected ?? 0} Detected)
@@ -771,7 +868,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
           )}
 
           {gt?.verified_end_to_end && (
-            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-2xs text-xs">
+            <div className="dpr-surface p-4 text-xs">
               <h3 className="text-sm font-bold text-[#142D4F]">Isolated Ground-Truth Benchmark (TEST-001..TEST-005)</h3>
               <div className="mt-2 flex flex-wrap gap-4 font-semibold text-[#172B45]">
                 <span>Precision: {((gt.verified_end_to_end.precision ?? 0) * 100).toFixed(1)}%</span>
@@ -816,8 +913,8 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                 onClick={() => setSelectedFindingId(f.finding_id)}
                 className={`w-full rounded-lg border p-3 text-left text-xs transition ${
                   f.finding_id === activeFinding?.finding_id
-                    ? "border-[#2864A6] bg-blue-50/50 shadow-2xs"
-                    : "border-slate-200 bg-white hover:border-slate-300"
+                    ? "border-[#2864A6] bg-blue-50/50 shadow-xs"
+                    : "dpr-surface hover:border-[#2864A6]/35"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -850,12 +947,12 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
       {tab === "export" && (
         <div className="dpr-enter space-y-5">
-          <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+          <section className="dpr-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-[#142D4F]">Review Memorandum & Cryptographic Sign-Off Seal</h3>
+                <h3 className="text-sm font-bold text-[#142D4F]">Review Memorandum &amp; Cryptographic Sign-Off Seal</h3>
                 <p className="text-xs text-[#64748B]">
-                  DOCX & PDF reports embed highlighted proof crops alongside authoritative document hashes.
+                  DOCX &amp; PDF reports embed highlighted proof crops alongside authoritative document hashes.
                 </p>
               </div>
               {seal && (
@@ -876,8 +973,9 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                   key={fmt}
                   type="button"
                   onClick={() => void handleDownload(fmt)}
-                  className="rounded-md bg-[#142D4F] px-3.5 py-2 text-xs font-bold uppercase text-white transition hover:bg-[#2864A6]"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#142D4F] px-3.5 py-2 text-xs font-bold uppercase text-white transition hover:bg-[#2864A6]"
                 >
+                  <IconDownload className="h-3.5 w-3.5" />
                   Download .{fmt}
                 </button>
               ))}

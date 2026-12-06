@@ -90,14 +90,14 @@ export function EvidenceInspectorPdfJs({
 
   if (!ev) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
+      <div className="dpr-surface p-4 text-sm text-slate-500">
         No source evidence attached to this finding.
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+    <div className="dpr-surface space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-[#142D4F]">7-Point Evidence Verifier & Source Viewer</h3>
         {evidences.length > 1 && (

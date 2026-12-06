@@ -5,7 +5,7 @@ import { IconClock } from "./ui/Icons";
 
 export function AuditTrailTable({ logs }: { logs: AuditLogItem[] }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+    <div className="dpr-surface p-5">
       <div className="mb-3 flex items-center gap-2">
         <IconClock className="h-4 w-4 text-[#2864A6]" />
         <h2 className="text-base font-bold text-[#142D4F]">Immutable Chronological Audit Trail</h2>

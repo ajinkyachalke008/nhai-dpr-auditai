@@ -8,6 +8,7 @@ import {
   uploadDocumentsWithProgress,
 } from "@/lib/api-client";
 import type { ProjectItem } from "@/lib/types";
+import { BrandMark } from "./ui/BrandMark";
 import {
   IconCheckCircle,
   IconFileCheck,
@@ -17,6 +18,7 @@ import {
   IconUpload,
   IconX,
 } from "./ui/Icons";
+import { DprErrorBanner } from "./ui/StateViews";
 
 interface NewDprWizardProps {
   existingProjects: ProjectItem[];
@@ -199,7 +201,7 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
   return (
     <section
       aria-label="Create Project & Upload DPR Wizard"
-      className="dpr-enter rounded-xl border border-slate-200 bg-white shadow-sm"
+      className="dpr-enter dpr-surface shadow-sm"
     >
       {/* Header & Stepper */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-[#0B1B32] px-6 py-4 text-white rounded-t-xl">
@@ -596,18 +598,21 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
 
         {step === 4 && (
           <div className="dpr-enter space-y-5">
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-[#142D4F]">
-                <span>Encrypted Upload & Deterministic Pipeline Progress</span>
-                <span className="font-mono">
-                  Upload {uploadPct}% · Audit {backendPct}%
-                </span>
-              </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                <div
-                  className="h-full bg-[#2864A6] transition-[width] duration-300"
-                  style={{ width: `${Math.max(uploadPct * 0.25, backendPct)}%` }}
-                />
+            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-[#F4F7FB] px-4 py-3">
+              <BrandMark variant="loading" size={34} />
+              <div className="flex-1">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#142D4F]">
+                  <span>Encrypted Upload &amp; Deterministic Pipeline Progress</span>
+                  <span className="font-mono">
+                    Upload {uploadPct}% · Audit {backendPct}%
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full bg-[#2864A6] transition-[width] duration-300"
+                    style={{ width: `${Math.max(uploadPct * 0.25, backendPct)}%` }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -636,21 +641,17 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
             </ol>
 
             {processError && (
-              <div role="alert" className="space-y-3 rounded-lg border border-[#DC3545]/30 bg-red-50 p-4 text-xs text-[#DC3545]">
-                <p className="font-bold">Processing encountered an error:</p>
-                <p>{processError}</p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void executeOnboardingPipeline()}
-                    className="rounded bg-[#DC3545] px-3 py-1.5 font-semibold text-white"
-                  >
-                    Retry Pipeline
-                  </button>
+              <div className="space-y-3">
+                <DprErrorBanner
+                  title="Pipeline processing encountered an error"
+                  message={processError}
+                  onRetry={() => void executeOnboardingPipeline()}
+                />
+                <div className="flex gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-[#172B45]"
+                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-semibold text-[#172B45] hover:bg-slate-50"
                   >
                     Back to Upload
                   </button>
@@ -673,7 +674,7 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
               <button
                 type="button"
                 onClick={() => onComplete(createdProject)}
-                className="rounded-md bg-[#142D4F] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0B1B32]"
+                className="dpr-primary-cta rounded-lg px-5 py-2.5 text-xs font-bold"
               >
                 Open DPR Verification Overview -&gt;
               </button>

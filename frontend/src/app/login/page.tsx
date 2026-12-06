@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconCheckCircle, IconRoute, IconShieldCheck } from "@/components/ui/Icons";
+import { IconCheckCircle, IconShieldCheck } from "@/components/ui/Icons";
+import { BrandMark } from "@/components/ui/BrandMark";
 import { login } from "@/lib/api-client";
 
 export default function LoginPage() {
@@ -27,20 +28,12 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F4F7FB] p-4">
-      <div className="dpr-enter grid w-full max-w-4xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:grid-cols-12">
+    <main className="dpr-blueprint-bg flex min-h-screen items-center justify-center p-4">
+      <div className="dpr-surface dpr-enter grid w-full max-w-4xl overflow-hidden md:grid-cols-12">
         {/* Left NHAI Engineering Context Panel */}
         <div className="flex flex-col justify-between bg-[#0B1B32] p-7 text-white md:col-span-5">
           <div>
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#2864A6]">
-                <IconRoute className="h-5 w-5 text-[#E6A23C]" />
-              </span>
-              <div>
-                <div className="text-base font-extrabold tracking-tight">DPR-AuditAI</div>
-                <div className="text-[11px] text-slate-400">NHAI Verification Workbench</div>
-              </div>
-            </div>
+            <BrandMark variant="primary" size={38} subtitle="NHAI Verification Workbench" />
 
             <h1 className="mt-8 text-xl font-bold leading-snug text-white">
               Evidence-Linked Engineering Verification for Highway DPRs

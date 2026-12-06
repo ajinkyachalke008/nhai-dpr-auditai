@@ -53,7 +53,7 @@ export default function ExportsPage({ params }: { params: Promise<{ id: string }
       heading="Exports & Immutable Audit Trail"
       subtitle="Generate evidence-embedded NHAI Review Memoranda with cryptographic officer sign-off verification."
     >
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
+      <section className="dpr-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-[#142D4F]">Deliverable Formats</h2>
@@ -91,8 +91,8 @@ export default function ExportsPage({ params }: { params: Promise<{ id: string }
       </section>
 
       {seal && (
-        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-2xs">
-          <h2 className="text-sm font-bold text-[#142D4F]">Officer Sign-Off Readiness & Seal Preview</h2>
+        <section className="dpr-surface p-5">
+          <h2 className="text-sm font-bold text-[#142D4F]">Officer Sign-Off Readiness &amp; Seal Preview</h2>
           <div className="mt-3 grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
             <div className="rounded border border-slate-200 bg-[#F4F7FB] p-3">
               <div className="text-[#64748B]">Pending Triage</div>

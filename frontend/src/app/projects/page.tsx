@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { NewDprWizard } from "@/components/NewDprWizard";
 import { UnifiedAuditConsole } from "@/components/UnifiedAuditConsole";
-import { IconFolder, IconPlus, IconRoute } from "@/components/ui/Icons";
+import { IconFolder, IconPlus, IconRoute, IconUpload } from "@/components/ui/Icons";
+import { DprEmptyState } from "@/components/ui/StateViews";
 import {
   getAuditStatus,
   getStoredToken,
@@ -83,10 +84,18 @@ export default function ProjectsPage() {
       subtitle="Monitor project readiness, technical validation and evidence-backed observations."
     >
       {/* Dominant Primary CTA Section directly below heading */}
-      <section className="dpr-enter rounded-xl border border-[#142D4F]/15 bg-gradient-to-r from-[#142D4F] via-[#1B3A63] to-[#2864A6] p-6 text-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <section className="dpr-enter relative overflow-hidden rounded-xl border border-[#2864A6]/35 bg-gradient-to-r from-[#0B1B32] via-[#142D4F] to-[#1D4478] p-6 text-white shadow-sm">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-72 opacity-15"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 80% 35%, #E6A23C 0%, transparent 55%)",
+          }}
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div className="max-w-2xl space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E6A23C]">
+            <div className="inline-flex items-center gap-1.5 rounded border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E6A23C]">
               <IconRoute className="h-3 w-3" />
               NHAI DPR Appraisal Workflow
             </div>
@@ -101,9 +110,13 @@ export default function ProjectsPage() {
               <button
                 type="button"
                 onClick={() => setWizardOpen((v) => !v)}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#E6A23C] px-5 py-2.5 text-xs font-extrabold text-[#0B1B32] shadow-sm transition hover:bg-[#f0b454]"
+                className="group dpr-primary-cta inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-xs font-extrabold"
               >
-                <IconPlus className="h-4 w-4" />
+                {wizardOpen ? (
+                  <IconPlus className="h-4 w-4 rotate-45 text-[#E6A23C] transition-transform duration-150" />
+                ) : (
+                  <IconUpload className="h-4 w-4 text-[#E6A23C] transition-transform duration-150 group-hover:-translate-y-0.5" />
+                )}
                 {wizardOpen ? "Close New Project Wizard" : "+ Create Project & Upload DPR"}
               </button>
             )}
@@ -122,15 +135,17 @@ export default function ProjectsPage() {
                 type="button"
                 disabled={sampleBusy}
                 onClick={() => void handleRefreshSample()}
-                className="text-xs font-medium text-slate-300 underline-offset-2 hover:text-white hover:underline disabled:opacity-50"
+                className="text-xs font-medium text-slate-300 underline-offset-2 transition hover:text-white hover:underline disabled:opacity-50"
               >
                 {sampleBusy ? "Syncing sample..." : "Sync NH-753B Sample"}
               </button>
             )}
           </div>
         </div>
-        {statusMsg && <p className="mt-3 text-xs font-medium text-[#E6A23C]">{statusMsg}</p>}
+        {statusMsg && <p className="relative mt-3 text-xs font-medium text-[#E6A23C]">{statusMsg}</p>}
       </section>
+
+      <div className="dpr-section-divider" />
 
       {showPicker && projects.length > 0 && (
         <section className="dpr-enter rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
@@ -174,7 +189,18 @@ export default function ProjectsPage() {
         />
       )}
 
-      {activeProject && <UnifiedAuditConsole activeProjectId={activeProject.project_id} />}
+      {activeProject ? (
+        <UnifiedAuditConsole activeProjectId={activeProject.project_id} />
+      ) : (
+        !wizardOpen && (
+          <DprEmptyState
+            title="No DPR Workspaces Yet"
+            description="Start a new highway DPR review or sync the built-in NH-753B sample bundle to inspect deterministic findings."
+            actionLabel="+ Create Project & Upload DPR"
+            onAction={() => setWizardOpen(true)}
+          />
+        )
+      )}
     </AppShell>
   );
 }
