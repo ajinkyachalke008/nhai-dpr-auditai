@@ -33,10 +33,10 @@ flowchart LR
 | [`dpr_auditai/registry/`](dpr_auditai/registry/precedence.py) | Document identity, zip-slip protection, revision/approval precedence, project-type completeness matrix |
 | [`dpr_auditai/linker/`](dpr_auditai/linker/structure_linker.py) | Cross-document canonical structure matching and Uncertain Match disambiguation candidate builder |
 | [`dpr_auditai/engines/`](dpr_auditai/engines/rule_catalog.py) | Engine A (Consistency), Engine B (BOQ/Cost/Taxes), Engine C (`IRC:SP:84-2019` geometry), 19-rule catalog |
-| [`dpr_auditai/verifier/`](dpr_auditai/verifier/seven_point.py) | 7-point evidence verifier (`Exact`, `Numeric`, `Text`, `OCR >= 0.80`) |
+| [`dpr_auditai/verifier/`](dpr_auditai/verifier/seven_point.py) | 7-point evidence verifier (`Exact`, `Numeric`, `Text`, `OCR >= 0.80`) & shared PyMuPDF crop renderer (`verifier/render.py`) |
 | [`dpr_auditai/lifecycle/`](dpr_auditai/lifecycle/state_machine.py) | Strict finding state transitions, rationale checks, re-audit fingerprint preservation, constrained narrator |
 | [`dpr_auditai/security/`](dpr_auditai/security/vault.py) | `NO_EXTERNAL_AI` egress guard, Argon2id + JWT auth, 4-role RBAC, per-project AES-256-GCM vault + HTTP 206 decryption |
-| [`dpr_auditai/export/`](dpr_auditai/export/exporter.py) | Multi-format exports (`docx`, `xlsx`, `pdf`, `json`, `md`) |
+| [`dpr_auditai/export/`](dpr_auditai/export/exporter.py) | Multi-format exports (`docx`, `xlsx`, `pdf`, `json`, `md`) with embedded proof crops and SHA-256 officer sign-off seal |
 
 ---
 
@@ -53,6 +53,7 @@ All endpoints below are mounted under `/api/v1` (plus root `/health`).
 | **Projects** | `GET /api/v1/projects/{pid}`, `DELETE /api/v1/projects/{pid}` | Project KPI summary / soft delete + crypto-shredding + `PROJECT_DELETED_TOMBSTONE` |
 | **Projects** | `GET /api/v1/projects/{pid}/completeness` | Fetch completeness matrix (`Found`, `Present (Not Verified)`, `Unreadable`, `Missing`, `Not Applicable`) |
 | **Projects** | `GET /api/v1/projects/{pid}/audit-logs` | Fetch append-only audit trail |
+| **Projects** | `GET /api/v1/projects/{pid}/corridor` | Chainage SLD structures, finding pins, TCS gaps, sharp curves & KMZ Haversine tracks |
 | **Documents** | `GET /api/v1/projects/{pid}/documents`, `POST /api/v1/projects/{pid}/documents/upload` | List revisions / encrypted upload (`PDF`, `XLSX`, `PPTX`, `KMZ`, `DXF`, `ZIP`) |
 | **Documents** | `GET /api/v1/projects/{pid}/documents/{did}/file` | HTTP `206 Partial Content` decrypted byte-range stream for PDF.js |
 | **Documents** | `PATCH /api/v1/projects/{pid}/documents/{did}/authority` | Manual authority precedence override |
@@ -60,7 +61,7 @@ All endpoints below are mounted under `/api/v1` (plus root `/health`).
 | **Disambiguation** | `GET /api/v1/projects/{pid}/disambiguation`, `POST /api/v1/projects/{pid}/disambiguation/{mid}/resolve` | Review & merge/split ambiguous cross-document structure pairs |
 | **Findings** | `GET /api/v1/projects/{pid}/findings`, `PATCH /api/v1/projects/{pid}/findings/{fid}/status` | Inspect verified findings and transition officer review state |
 | **Findings** | `GET /api/v1/projects/{pid}/evidence/{eid}/render` | Render cropped PNG evidence image with highlighted PDF bounding box |
-| **Exports** | `GET /api/v1/projects/{pid}/exports/{fmt}` | Export review deliverables (`docx`, `xlsx`, `pdf`, `json`, `md`) |
+| **Exports** | `GET /api/v1/projects/{pid}/exports/seal`, `GET /api/v1/projects/{pid}/exports/{fmt}` | Preview SHA-256 sign-off seal / export deliverables with embedded proof crops (`X-DPR-AuditAI-Seal` header) |
 | **Evaluation** | `GET /api/v1/evaluation` | Serve isolated ground-truth accuracy metrics |
 
 ---

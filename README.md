@@ -160,8 +160,8 @@ stateDiagram-v2
 
 | Subpackage | Purpose | Documentation |
 | :--- | :--- | :--- |
-| `backend` | Production API server, encrypted vault, Postgres 16 RLS, 7-point verifier, Engines A/B/C | [`backend/README.md`](backend/README.md) |
-| `frontend` | Next.js 15 Review Split-View, Completeness Matrix, Disambiguation Queue, Exports | [`frontend/README.md`](frontend/README.md) |
+| `backend` | Production API server, encrypted vault, Postgres 16 RLS, 7-point verifier, corridor API, DOCX/PDF crop + SHA-256 seal exports | [`backend/README.md`](backend/README.md) |
+| `frontend` | Next.js 15 Review Split-View, Chainage SLD + Offline KMZ Map, Completeness Matrix, Disambiguation Queue, Exports | [`frontend/README.md`](frontend/README.md) |
 | `nirikshak` | Core deterministic extractor, 19-rule evaluator, DOCX/MD reporter & Streamlit prototype | [`nirikshak/README.md`](nirikshak/README.md) |
 | `ground_truth` | Leakage-isolated ground-truth DPR evaluation suite (`TEST-001`..`TEST-005`) | [`ground_truth/README.md`](ground_truth/README.md) |
 | `docs` | Submission technical specification & NH-753B dataset inventory | [`docs/CONCEPT_NOTE_V2_CLEAN.md`](docs/CONCEPT_NOTE_V2_CLEAN.md) |
@@ -215,9 +215,9 @@ All metrics below were directly executed and observed in this workspace:
 | Verification Suite | Command | Observed Result |
 | :--- | :--- | :--- |
 | **Isolated Ground Truth (`TEST-001`..`TEST-005`)** | `backend\.venv\Scripts\python.exe -m ground_truth.runner` | Precision `1.0` · Recall `1.0` · F1 `1.0` · Evidence verification rate `1.0` |
-| **Backend Pytest (w/ Live Postgres 16)** | `backend\.venv\Scripts\python.exe -m pytest tests -v` | `26 passed` (includes `test_live_postgres_rls_and_audit_trigger`, 4-case IRC rules, optional `ezdxf`/`docling`/`paddleocr`) |
-| **Backend Type Check & Lint** | `mypy dpr_auditai` & `ruff check dpr_auditai` | `0` issues in `54` source files · `All checks passed!` |
-| **Frontend Checks** | `tsc --noEmit`, `eslint src`, `vitest run` | `0` TypeScript/ESLint errors · `3 passed (3)` Vitest suites |
+| **Backend Pytest (w/ Live Postgres 16)** | `backend\.venv\Scripts\python.exe -m pytest tests -v` | `29 passed` (includes live Postgres 16 RLS, 4-case IRC rules, corridor API, DOCX/PDF proof crops + SHA-256 seal, optional `ezdxf`/`docling`/`paddleocr`) |
+| **Backend Type Check & Lint** | `mypy dpr_auditai` & `ruff check dpr_auditai` | `0` issues in `55` source files · `All checks passed!` |
+| **Frontend Checks** | `tsc --noEmit`, `eslint src`, `vitest run` | `0` TypeScript/ESLint errors · `4 passed (4)` Vitest suites + `next build` clean |
 | **NIRIKSHAK Unit Suite** | `nirikshak\.venv\Scripts\python.exe -m unittest discover -s tests -v` | `5 tests OK` (covers zip-slip rejection, null safety, NH-753B bundle harness) |
 
 ---

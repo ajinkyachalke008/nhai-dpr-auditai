@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import io
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
-import pymupdf
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from PIL import Image, ImageDraw
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +13,7 @@ from ...core.schemas import FindingRead, FindingTransitionRequest
 from ...db.models import Document, Finding, Project
 from ...lifecycle.state_machine import transition_finding
 from ...security import UserContext, VaultService
+from ...verifier.render import render_pdf_evidence_png
 from ..deps import get_project_scope, get_vault
 
 router = APIRouter(prefix="/projects/{pid}", tags=["findings"])
@@ -77,7 +75,7 @@ async def patch_finding_status(
 async def render_evidence(
     eid: str,
     idx: int = Query(default=0, ge=0),
-    mode: str = Query(default="page", pattern="^(page|crop|bbox)$"),
+    mode: Literal["page", "crop", "bbox"] = Query(default="page"),
     dpi: int = Query(default=140, ge=72, le=300),
     ctx: tuple[AsyncSession, Project, str, UserContext] = Depends(get_project_scope),
     vault: VaultService = Depends(get_vault),
@@ -113,28 +111,16 @@ async def render_evidence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No renderable PDF page for this evidence")
 
     pdf_bytes = vault.decrypt_all(proj.project_id, proj.wrapped_dek, doc.source_file_uri)
-    pdf = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    render_mode: Literal["page", "crop"] = "crop" if mode == "crop" else "page"
     try:
-        if page_no < 1 or page_no > pdf.page_count:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page out of bounds")
-        pg = pdf[page_no - 1]
-        scale = dpi / 72.0
-        pix = pg.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-        img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-    finally:
-        pdf.close()
+        png_bytes = render_pdf_evidence_png(
+            pdf_bytes,
+            int(page_no),
+            bbox=bbox,
+            mode=render_mode,
+            dpi=dpi,
+        )
+    except IndexError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page out of bounds") from exc
 
-    if bbox and len(bbox) == 4:
-        draw = ImageDraw.Draw(img, "RGBA")
-        x0, y0, x1, y1 = [v * scale for v in bbox]
-        draw.rectangle([x0 - 4, y0 - 4, x1 + 4, y1 + 4], fill=(255, 214, 0, 75), outline=(200, 30, 30, 255), width=3)
-        if mode == "crop":
-            cx0 = max(0, int(x0 - 120))
-            cy0 = max(0, int(y0 - 90))
-            cx1 = min(img.width, int(x1 + 120))
-            cy1 = min(img.height, int(y1 + 90))
-            img = img.crop((cx0, cy0, cx1, cy1))
-
-    out = io.BytesIO()
-    img.save(out, format="PNG")
-    return Response(content=out.getvalue(), media_type="image/png")
+    return Response(content=png_bytes, media_type="image/png")

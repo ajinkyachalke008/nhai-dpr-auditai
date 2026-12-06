@@ -30,7 +30,10 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
     setSummary(s);
     setFindings(f);
     setDocs(d);
-    if (f[0] && (!selectedId || !f.some((x) => x.finding_id === selectedId))) {
+    const paramId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("findingId") : null;
+    if (paramId && !selectedId && f.some((x) => x.finding_id === paramId)) {
+      setSelectedId(paramId);
+    } else if (f[0] && (!selectedId || !f.some((x) => x.finding_id === selectedId))) {
       setSelectedId(f[0].finding_id);
     }
   }, [id, engineFilter, selectedId]);

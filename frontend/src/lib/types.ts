@@ -174,3 +174,91 @@ export interface EvaluationResponse {
   ground_truth: Record<string, unknown>;
   synthetic_harness_isolated: Record<string, unknown> | null;
 }
+
+export interface CorridorStructurePoint {
+  structure_id: string;
+  canonical_key: string;
+  structure_type: string;
+  chainage_m: number;
+  start_chainage_m: number | null;
+  end_chainage_m: number | null;
+  chainage_basis: string;
+  side: string;
+  direction: string;
+  engineering_details: Record<string, unknown>;
+}
+
+export interface CorridorFindingPin {
+  finding_id: string;
+  rule_id: string;
+  engine: "A" | "B" | "C";
+  severity: string;
+  status: FindingStatus;
+  title: string;
+  chainage_m: number | null;
+}
+
+export interface TcsInterval {
+  start_m: number;
+  end_m: number;
+  label: string;
+}
+
+export interface TcsGap {
+  start_m: number;
+  end_m: number;
+  length_m: number;
+}
+
+export interface KmzTrack {
+  name: string;
+  length_km: number;
+  points: [number, number][];
+}
+
+export interface KmzMarker {
+  name: string;
+  lon: number;
+  lat: number;
+}
+
+export interface CorridorData {
+  project_id: string;
+  project_code: string;
+  extent: { start_m: number; end_m: number };
+  design_length_km: number | null;
+  stated_length_km: number | null;
+  kmz_length_km: number;
+  tcs_intervals: TcsInterval[];
+  tcs_gaps: TcsGap[];
+  kmz_tracks: KmzTrack[];
+  kmz_markers: KmzMarker[];
+  curves_summary: {
+    total_hcurves: number;
+    total_vcurves: number;
+    flagged_curves: {
+      curve_no: string;
+      start_m: number | null;
+      end_m: number | null;
+      radius_m: number | null;
+      min_radius_m: number | null;
+      speed_kmh: number | null;
+    }[];
+  };
+  structures: CorridorStructurePoint[];
+  findings: CorridorFindingPin[];
+}
+
+export interface SignoffSeal {
+  seal_sha256: string;
+  seal_state: "SEAL_VERIFIED" | "PROVISIONAL_DRAFT";
+  total_findings: number;
+  accepted_count: number;
+  rejected_count: number;
+  pending_triage_count: number;
+  authoritative_doc_count: number;
+  latest_run_id: string | null;
+  generated_by: string;
+  generated_role: string;
+  generated_at_utc: string;
+}

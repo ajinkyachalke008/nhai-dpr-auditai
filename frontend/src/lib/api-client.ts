@@ -3,11 +3,13 @@ import type {
   AuditRunItem,
   AuthUser,
   CompletenessCheckItem,
+  CorridorData,
   DocumentItem,
   EvaluationResponse,
   FindingItem,
   ProjectItem,
   ProjectSummary,
+  SignoffSeal,
   UncertainMatchItem,
 } from "./types";
 
@@ -166,4 +168,12 @@ export function evidenceRenderUrl(pid: string, fid: string, idx: number, mode: "
 
 export function exportUrl(pid: string, fmt: "docx" | "xlsx" | "pdf" | "json" | "md"): string {
   return `${API_BASE}/projects/${pid}/exports/${fmt}`;
+}
+
+export async function getCorridor(pid: string): Promise<CorridorData> {
+  return apiFetch<CorridorData>(`/projects/${pid}/corridor`);
+}
+
+export async function getExportSeal(pid: string): Promise<SignoffSeal> {
+  return apiFetch<SignoffSeal>(`/projects/${pid}/exports/seal`);
 }

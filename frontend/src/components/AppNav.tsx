@@ -18,6 +18,7 @@ export function AppNav({ projectId, projectCode }: AppNavProps) {
     ? [
         { href: `/projects/${projectId}/completeness`, label: "Completeness & Registry" },
         { href: `/projects/${projectId}/disambiguation`, label: "Disambiguation Queue" },
+        { href: `/projects/${projectId}/corridor`, label: "Corridor Map" },
         { href: `/projects/${projectId}/review`, label: "Evidence Inspector" },
         { href: `/projects/${projectId}/exports`, label: "Exports & Audit Trail" },
       ]

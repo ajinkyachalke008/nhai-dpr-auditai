@@ -29,6 +29,94 @@ from ..security import VaultService, record_audit_event
 from ..verifier.seven_point import EvidenceVerifier
 
 
+def _build_corridor_telemetry(
+    *,
+    facts: Any,
+    align_curves: list[dict[str, Any]],
+    kmz_tracks: list[dict[str, Any]],
+    kmz_markers: list[dict[str, Any]],
+    kmz_length_km: float,
+) -> dict[str, Any]:
+    """Compute covered/gap TCS segments, sharp curve markers, and KMZ track telemetry."""
+    extent = facts.design_extent
+    raw_intervals: list[tuple[int, int, str]] = []
+    for entry in getattr(facts, "tcs_entries", []) or []:
+        s, e = min(entry.start, entry.end), max(entry.start, entry.end)
+        if e > s:
+            raw_intervals.append((s, e, str(entry.tcs_no or entry.tcs_type or "TCS")))
+    if not raw_intervals:
+        for rr in getattr(facts, "tcs_map", []) or []:
+            s, e = min(rr.start, rr.end), max(rr.start, rr.end)
+            if e > s:
+                raw_intervals.append((s, e, str(rr.remark or "TCS")))
+
+    raw_intervals.sort(key=lambda item: item[0])
+    tcs_intervals = [{"start_m": s, "end_m": e, "label": lbl} for s, e, lbl in raw_intervals]
+
+    tcs_gaps: list[dict[str, Any]] = []
+    if extent and raw_intervals:
+        ext_start, ext_end = min(extent[0], extent[1]), max(extent[0], extent[1])
+        cursor = ext_start
+        for s, e, _lbl in raw_intervals:
+            cs, ce = max(ext_start, s), min(ext_end, e)
+            if ce <= ext_start or cs >= ext_end:
+                continue
+            if cs > cursor:
+                tcs_gaps.append({"start_m": cursor, "end_m": cs, "length_m": cs - cursor})
+            cursor = max(cursor, ce)
+        if cursor < ext_end:
+            tcs_gaps.append({"start_m": cursor, "end_m": ext_end, "length_m": ext_end - cursor})
+    elif extent and not raw_intervals:
+        ext_start, ext_end = min(extent[0], extent[1]), max(extent[0], extent[1])
+        if ext_end > ext_start:
+            tcs_gaps.append({"start_m": ext_start, "end_m": ext_end, "length_m": ext_end - ext_start})
+
+    sharp_curves: list[dict[str, Any]] = []
+    for row in align_curves:
+        c = row.get("curve")
+        if c is None:
+            continue
+        below_min = bool(c.radius_m is not None and c.min_radius_m is not None and c.radius_m < c.min_radius_m)
+        below_speed = bool(c.speed_kmh is not None and c.speed_kmh < 80.0)
+        if below_min or below_speed:
+            sharp_curves.append(
+                {
+                    "curve_no": c.no,
+                    "start_m": row.get("start_m"),
+                    "end_m": row.get("end_m"),
+                    "radius_m": c.radius_m,
+                    "min_radius_m": c.min_radius_m,
+                    "speed_kmh": c.speed_kmh,
+                }
+            )
+    for rr in getattr(facts, "sharp_curves", []) or []:
+        sharp_curves.append(
+            {
+                "curve_no": rr.remark or "SC",
+                "start_m": rr.start,
+                "end_m": rr.end,
+                "radius_m": None,
+                "min_radius_m": None,
+                "speed_kmh": None,
+            }
+        )
+
+    return {
+        "design_length_km": round(facts.design_length_km, 3) if facts.design_length_km is not None else None,
+        "stated_length_km": round(facts.stated_length_km, 3) if facts.stated_length_km is not None else None,
+        "kmz_length_km": kmz_length_km,
+        "tcs_intervals": tcs_intervals,
+        "tcs_gaps": tcs_gaps,
+        "kmz_tracks": kmz_tracks,
+        "kmz_markers": kmz_markers,
+        "curves_summary": {
+            "total_hcurves": len(align_curves),
+            "total_vcurves": len(getattr(facts, "vcurves", []) or []),
+            "flagged_curves": sharp_curves[:100],
+        },
+    }
+
+
 async def execute_audit_pipeline(
     maker: async_sessionmaker[AsyncSession],
     settings: Settings,
@@ -47,6 +135,13 @@ async def execute_audit_pipeline(
 
     try:
         await _set_stage(10, "decrypting_and_precedence")
+        doc_uuid_by_name: dict[str, uuid.UUID] = {}
+        authoritative_hashes: dict[str, str] = {}
+        decrypted_payloads: list[tuple[str, str, bytes]] = []
+        aux_texts: list[tuple[str, str]] = []
+        kmz_tracks: list[dict[str, Any]] = []
+        kmz_markers: list[dict[str, Any]] = []
+        kmz_length_km = 0.0
         async with get_scoped_db(maker, project_id=project_id, user_id=actor_id) as db:
             await seed_rule_definitions(db)
             proj = (await db.execute(select(Project).where(Project.project_id == project_id))).scalar_one()
@@ -55,8 +150,6 @@ async def execute_audit_pipeline(
             doc_uuid_by_name = {d.doc_name: d.document_id for d in docs}
             authoritative_hashes = {d.doc_name: d.sha256 for d in auth_docs}
 
-            decrypted_payloads: list[tuple[str, str, bytes]] = []
-            aux_texts: list[tuple[str, str]] = []
             for d in auth_docs:
                 blob = vault.decrypt_all(proj.project_id, proj.wrapped_dek, d.source_file_uri)
                 decrypted_payloads.append((str(d.document_id), d.doc_name, blob))
@@ -70,6 +163,9 @@ async def execute_audit_pipeline(
                     try:
                         kmz = extract_kmz_coordinates(d.doc_name, blob)
                         aux_texts.append((d.doc_name, " ".join(kmz["placemarks"])))
+                        kmz_tracks.extend(kmz.get("tracks", []))
+                        kmz_markers.extend(kmz.get("markers", []))
+                        kmz_length_km += float(kmz.get("length_km") or 0.0)
                     except Exception:
                         pass
 
@@ -178,6 +274,13 @@ async def execute_audit_pipeline(
                 actor_id=actor_id,
                 authoritative_doc_hashes=authoritative_hashes,
             )
+            corridor_meta = _build_corridor_telemetry(
+                facts=facts,
+                align_curves=align_data.get("curves", []),
+                kmz_tracks=kmz_tracks,
+                kmz_markers=kmz_markers,
+                kmz_length_km=round(kmz_length_km, 3),
+            )
             run = (await db.execute(select(AuditRun).where(AuditRun.run_id == run_id))).scalar_one()
             run.status = "completed"
             run.progress_pct = 100
@@ -187,6 +290,7 @@ async def execute_audit_pipeline(
                 "structures_linked": len(link_res.structures),
                 "uncertain_matches": len(link_res.uncertain_matches),
                 "findings_total": len(emitted),
+                "corridor": corridor_meta,
             }
             await record_audit_event(
                 db,

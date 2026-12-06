@@ -10,7 +10,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.schemas import CompletenessCheckRead, ProjectCreate, ProjectRead
-from ...db.models import AuditLog, AuditRun, CompletenessCheck, Finding, Project, ProjectMembership
+from ...db.models import AuditLog, AuditRun, CompletenessCheck, Finding, Project, ProjectMembership, Structure
 from ...security import UserContext, VaultService, record_audit_event, require_role
 from ..deps import get_current_user, get_db, get_project_scope, get_vault
 
@@ -139,6 +139,81 @@ async def get_project_audit_logs(
         }
         for e in res.scalars().all()
     ]
+
+
+@router.get("/{pid}/corridor")
+async def get_project_corridor(
+    ctx: tuple[AsyncSession, Project, str, UserContext] = Depends(get_project_scope),
+) -> dict:
+    """Return chainage straight-line diagram telemetry, structures, findings, TCS gaps, and KMZ tracks."""
+    db, proj, _role, _user = ctx
+    latest_run = (
+        await db.execute(select(AuditRun).where(AuditRun.project_id == proj.project_id).order_by(desc(AuditRun.started_at)).limit(1))
+    ).scalar_one_or_none()
+    corridor_meta = dict((latest_run.metrics_json or {}).get("corridor", {})) if latest_run else {}
+
+    structures = (
+        await db.execute(select(Structure).where(Structure.project_id == proj.project_id).order_by(Structure.chainage_m))
+    ).scalars().all()
+    findings = (
+        await db.execute(
+            select(Finding).where(
+                Finding.project_id == proj.project_id,
+                Finding.status.notin_(("superseded", "resolved_by_revision")),
+            )
+        )
+    ).scalars().all()
+
+    struct_points = [
+        {
+            "structure_id": str(s.structure_id),
+            "canonical_key": s.canonical_key,
+            "structure_type": s.structure_type,
+            "chainage_m": s.chainage_m,
+            "start_chainage_m": s.start_chainage_m,
+            "end_chainage_m": s.end_chainage_m,
+            "chainage_basis": s.chainage_basis,
+            "side": s.side,
+            "direction": s.direction,
+            "engineering_details": s.engineering_details,
+        }
+        for s in structures
+    ]
+    finding_pins = [
+        {
+            "finding_id": str(f.finding_id),
+            "rule_id": f.rule_id,
+            "engine": f.engine,
+            "severity": f.severity,
+            "status": f.status,
+            "title": f.title,
+            "chainage_m": f.chainage_m,
+        }
+        for f in findings
+    ]
+
+    # Derive fallback extent if project extent wasn't populated yet
+    all_ch: list[int] = [s.chainage_m for s in structures] + [
+        f.chainage_m for f in findings if f.chainage_m is not None
+    ]
+    start_m = proj.design_start_m if proj.design_start_m is not None else (min(all_ch) if all_ch else 0)
+    end_m = proj.design_end_m if proj.design_end_m is not None else (max(all_ch) if all_ch else 0)
+
+    return {
+        "project_id": str(proj.project_id),
+        "project_code": proj.code,
+        "extent": {"start_m": start_m, "end_m": end_m},
+        "design_length_km": corridor_meta.get("design_length_km"),
+        "stated_length_km": corridor_meta.get("stated_length_km"),
+        "kmz_length_km": corridor_meta.get("kmz_length_km", 0.0),
+        "tcs_intervals": corridor_meta.get("tcs_intervals", []),
+        "tcs_gaps": corridor_meta.get("tcs_gaps", []),
+        "kmz_tracks": corridor_meta.get("kmz_tracks", []),
+        "kmz_markers": corridor_meta.get("kmz_markers", []),
+        "curves_summary": corridor_meta.get("curves_summary", {"total_hcurves": 0, "total_vcurves": 0, "flagged_curves": []}),
+        "structures": struct_points,
+        "findings": finding_pins,
+    }
 
 
 @router.delete("/{pid}", status_code=status.HTTP_200_OK)
