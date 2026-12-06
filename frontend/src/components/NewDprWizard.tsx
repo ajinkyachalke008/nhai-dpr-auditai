@@ -4,10 +4,11 @@ import { useMemo, useRef, useState } from "react";
 import {
   createProject,
   getAuditStatus,
+  getProjectSummary,
   triggerAudit,
   uploadDocumentsWithProgress,
 } from "@/lib/api-client";
-import type { ProjectItem } from "@/lib/types";
+import type { ProjectItem, ProjectSummary } from "@/lib/types";
 import { BrandMark } from "./ui/BrandMark";
 import {
   IconCheckCircle,
@@ -63,6 +64,20 @@ function fmtBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function parseApiErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "Onboarding pipeline failed";
+  try {
+    const parsed = JSON.parse(raw) as { detail?: unknown };
+    if (typeof parsed.detail === "string") return parsed.detail;
+    if (Array.isArray(parsed.detail) && parsed.detail[0]?.msg) {
+      return String(parsed.detail[0].msg);
+    }
+  } catch {
+    // plain text error string
+  }
+  return raw;
+}
+
 const PIPELINE_STAGES = [
   { key: "queued", label: "Project record creation & queue initialization", minPct: 0 },
   { key: "decrypting_and_precedence", label: "Document ingestion & authority precedence", minPct: 10 },
@@ -96,11 +111,22 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
   const [backendPct, setBackendPct] = useState<number>(0);
   const [processError, setProcessError] = useState<string | null>(null);
   const [createdProject, setCreatedProject] = useState<ProjectItem | null>(null);
+  const [uploadedProjectId, setUploadedProjectId] = useState<string | null>(null);
+  const [readySummary, setReadySummary] = useState<ProjectSummary | null>(null);
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   const duplicateCode = useMemo(
     () => existingProjects.some((p) => p.code.trim().toLowerCase() === code.trim().toLowerCase()),
     [existingProjects, code]
   );
+
+  const step1Valid =
+    code.trim().length >= 2 &&
+    name.trim().length >= 2 &&
+    !duplicateCode &&
+    Number.isFinite(retentionDays) &&
+    retentionDays >= 30 &&
+    retentionDays <= 3650;
 
   const groupedFiles = useMemo(() => {
     const groups: Record<DocCategory, File[]> = {
@@ -144,12 +170,14 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
       setFileError(`Duplicate file skipped: ${duplicates.join(", ")}`);
     }
     setFiles(next);
+    setUploadedProjectId(null);
   }
 
   async function executeOnboardingPipeline() {
+    if (isProcessing) return;
     setStep(4);
     setProcessError(null);
-    setUploadPct(0);
+    setIsProcessing(true);
     setBackendStage("queued");
     setBackendPct(0);
 
@@ -166,19 +194,24 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
         setCreatedProject(targetProj);
       }
 
-      await uploadDocumentsWithProgress(targetProj.project_id, files, {
-        docStatus,
-        roadSection,
-        packageName,
-        onProgress: setUploadPct,
-      });
+      if (uploadedProjectId !== targetProj.project_id) {
+        setUploadPct(0);
+        await uploadDocumentsWithProgress(targetProj.project_id, files, {
+          docStatus,
+          roadSection,
+          packageName,
+          onProgress: setUploadPct,
+        });
+        setUploadPct(100);
+        setUploadedProjectId(targetProj.project_id);
+      }
 
       const run = await triggerAudit(targetProj.project_id);
       let current = run;
       setBackendStage(current.current_stage);
       setBackendPct(current.progress_pct);
 
-      for (let i = 0; i < 60; i += 1) {
+      for (let i = 0; i < 180; i += 1) {
         if (current.status === "completed" || current.status === "failed") break;
         await new Promise((r) => setTimeout(r, 700));
         current = await getAuditStatus(targetProj.project_id, run.run_id);
@@ -190,9 +223,20 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
         setProcessError(current.error_detail ?? "Audit pipeline returned failed status");
         return;
       }
+      if (current.status !== "completed") {
+        setProcessError(
+          `Audit is still running (${current.current_stage}, ${current.progress_pct}%). Click Retry to resume verification.`
+        );
+        return;
+      }
+
+      const summary = await getProjectSummary(targetProj.project_id).catch(() => null);
+      setReadySummary(summary);
       setStep(5);
     } catch (err) {
-      setProcessError(err instanceof Error ? err.message : "Onboarding pipeline failed");
+      setProcessError(parseApiErrorMessage(err));
+    } finally {
+      setIsProcessing(false);
     }
   }
 
@@ -278,6 +322,11 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
                     A project with this code already exists. Use a unique identifier.
                   </p>
                 )}
+                {code.trim().length > 0 && code.trim().length < 2 && (
+                  <p className="mt-1 text-xs font-medium text-[#DC3545]">
+                    Project code must be at least 2 characters.
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="wiz-name" className="block text-xs font-semibold text-[#172B45]">
@@ -360,13 +409,18 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
                     onChange={(e) => setRetentionDays(Number(e.target.value))}
                     className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                   />
+                  {(!Number.isFinite(retentionDays) || retentionDays < 30 || retentionDays > 3650) && (
+                    <p className="mt-1 text-[11px] font-medium text-[#DC3545]">
+                      Retention must be 30–3650 days.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
             <div className="flex justify-end border-t border-slate-100 pt-4">
               <button
                 type="button"
-                disabled={!code.trim() || !name.trim() || duplicateCode}
+                disabled={!step1Valid}
                 onClick={() => setStep(2)}
                 className="rounded-md bg-[#2864A6] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#142D4F] disabled:opacity-50"
               >
@@ -460,7 +514,10 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
                   </span>
                   <button
                     type="button"
-                    onClick={() => setFiles([])}
+                    onClick={() => {
+                      setFiles([]);
+                      setUploadedProjectId(null);
+                    }}
                     className="font-semibold text-[#DC3545] hover:underline"
                   >
                     Clear all
@@ -670,6 +727,16 @@ export function NewDprWizard({ existingProjects, onClose, onComplete }: NewDprWi
             <p className="text-xs text-[#172B45]">
               All {files.length} DPR artifact(s) have been encrypted, indexed, linked canonically, and validated through the 7-Point Evidence Gate.
             </p>
+            {readySummary && (
+              <div className="mx-auto flex max-w-md flex-wrap justify-center gap-3 text-xs">
+                <span className="rounded-md border border-emerald-200 bg-white px-3 py-1 font-semibold text-[#142D4F]">
+                  Findings Detected: {readySummary.total_active_findings}
+                </span>
+                <span className="rounded-md border border-emerald-200 bg-white px-3 py-1 font-semibold text-[#16835D]">
+                  Role: {readySummary.effective_role}
+                </span>
+              </div>
+            )}
             <div className="flex justify-center gap-3 pt-2">
               <button
                 type="button"
