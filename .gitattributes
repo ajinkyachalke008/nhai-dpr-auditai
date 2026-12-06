@@ -1,0 +1,6 @@
+# Exclude generated visualization & knowledge-graph data from GitHub Linguist language bar
+graphify-out/** linguist-generated=true
+
+# Binary fixtures
+*.pdf binary
+*.xlsx binary

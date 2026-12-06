@@ -1,4 +1,5 @@
 __pycache__/
 *.pyc
 .venv/
-samples/
+samples/*
+!samples/generate_sample_bundle.py

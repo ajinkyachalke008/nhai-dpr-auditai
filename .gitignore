@@ -38,7 +38,8 @@ next-env.d.ts
 vault_data/
 **/vault_data/
 .agent-cache/
-nirikshak/samples/
+nirikshak/samples/*
+!nirikshak/samples/generate_sample_bundle.py
 nirikshak/outputs/
 nirikshak/graphify-out/
 tmp/
