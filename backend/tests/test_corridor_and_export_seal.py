@@ -6,6 +6,7 @@ import io
 import json
 import uuid
 import zipfile
+from pathlib import Path
 
 import docx
 import pymupdf
@@ -170,19 +171,48 @@ async def test_corridor_endpoint_and_export_seal_api(tmp_path) -> None:
             forbidden_res = await client.get(f"/api/v1/projects/{pid}/corridor", headers=rev_headers)
             assert forbidden_res.status_code == 403
 
-            # Member corridor + export seal preview succeed cleanly even before first audit run
+            # Upload TEST-002 Schedules A-D PDFs + KMZ alignment, then run audit
+            bundle_dir = Path(__file__).resolve().parents[2] / "ground_truth" / "cases" / "TEST-002" / "bundle"
+            files_payload = [
+                ("files", (p.name, p.read_bytes(), "application/pdf"))
+                for p in sorted(bundle_dir.glob("*.pdf"))
+            ]
+            assert len(files_payload) == 4
+            files_payload.append(("files", ("align.kmz", _build_test_kmz(), "application/vnd.google-earth.kmz")))
+            up_res = await client.post(
+                f"/api/v1/projects/{pid}/documents/upload",
+                headers=headers,
+                files=files_payload,
+                data={"doc_status": "approved"},
+            )
+            assert up_res.status_code == 201
+
+            run_res = await client.post(f"/api/v1/projects/{pid}/audits/run", headers=headers)
+            assert run_res.status_code == 202
+            run_id = run_res.json()["run_id"]
+            for _ in range(30):
+                st_res = await client.get(f"/api/v1/projects/{pid}/audits/{run_id}", headers=headers)
+                if st_res.json()["status"] == "completed":
+                    break
+                import asyncio
+                await asyncio.sleep(0.1)
+
+            # Member corridor + export seal preview reflect populated audit & KMZ telemetry
             cor_res = await client.get(f"/api/v1/projects/{pid}/corridor", headers=headers)
             assert cor_res.status_code == 200
             cor_data = cor_res.json()
             assert cor_data["project_code"] == "NH-CORRIDOR-01"
-            assert cor_data["structures"] == []
+            assert cor_data["kmz_length_km"] > 1.8
+            assert len(cor_data["kmz_tracks"]) == 1
+            assert len(cor_data["findings"]) >= 1
 
             seal_res = await client.get(f"/api/v1/projects/{pid}/exports/seal", headers=headers)
             assert seal_res.status_code == 200
-            assert seal_res.json()["seal_state"] == "SEAL_VERIFIED"
+            assert seal_res.json()["seal_state"] == "PROVISIONAL_DRAFT"
 
-            # Seed an AuditRun metric entry directly isn't needed for export header verification
             dl_res = await client.get(f"/api/v1/projects/{pid}/exports/docx", headers=headers)
             assert dl_res.status_code == 200
             assert dl_res.headers.get("X-DPR-AuditAI-Seal") == seal_res.json()["seal_sha256"]
+            with zipfile.ZipFile(io.BytesIO(dl_res.content)) as zf:
+                assert any(n.startswith("word/media/") for n in zf.namelist())
             assert isinstance(AuditRun.__tablename__, str)

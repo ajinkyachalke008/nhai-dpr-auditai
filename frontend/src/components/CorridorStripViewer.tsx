@@ -27,6 +27,15 @@ type SelectedItem =
   | { kind: "structure"; item: CorridorStructurePoint }
   | { kind: "finding"; item: CorridorFindingPin }
   | { kind: "gap"; start_m: number; end_m: number; length_m: number }
+  | {
+      kind: "curve";
+      curve_no: string;
+      start_m: number | null;
+      end_m: number | null;
+      radius_m: number | null;
+      min_radius_m: number | null;
+      speed_kmh: number | null;
+    }
   | null;
 
 export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewerProps) {
@@ -239,7 +248,13 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
               );
             })}
 
-            {/* Canonical Structures */}
+            {/* Canonical Structures (Design vs. Existing swimlanes) */}
+            <text x={48} y={88} fontSize={8.5} fill="#1F3864" fontWeight={600}>
+              Design
+            </text>
+            <text x={48} y={111} fontSize={8.5} fill="#64748B" fontWeight={600}>
+              Existing
+            </text>
             {visibleStructures.map((s) => {
               const cx = xFor(Math.min(endM, Math.max(startM, s.chainage_m)));
               const isDesign = s.chainage_basis.toUpperCase() === "DESIGN";
@@ -247,7 +262,7 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
                 <circle
                   key={s.structure_id}
                   cx={cx}
-                  cy={96}
+                  cy={isDesign ? 86 : 108}
                   r={5.5}
                   fill={isDesign ? "#1F3864" : "#64748B"}
                   stroke="#FFFFFF"
@@ -297,6 +312,8 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
                   fill="#F59E0B"
                   stroke="#78350F"
                   strokeWidth={1}
+                  className="cursor-pointer"
+                  onClick={() => setSelected({ kind: "curve", ...c })}
                 >
                   <title>{`Curve ${c.curve_no || idx + 1} (R=${c.radius_m ?? "?"}m, V=${c.speed_kmh ?? "?"} km/h)`}</title>
                 </rect>
@@ -351,6 +368,13 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
                 <span className="font-bold text-red-700">Uncovered TCS Gap:</span>{" "}
                 {formatChainage(selected.start_m)} to {formatChainage(selected.end_m)} (
                 {(selected.length_m / 1000).toFixed(3)} km)
+              </div>
+            )}
+            {selected.kind === "curve" && (
+              <div>
+                <span className="font-bold text-amber-800">Curve {selected.curve_no}:</span>{" "}
+                Radius {selected.radius_m ?? "?"} m (Min: {selected.min_radius_m ?? "?"} m) · Speed{" "}
+                {selected.speed_kmh ?? "?"} km/h
               </div>
             )}
           </div>

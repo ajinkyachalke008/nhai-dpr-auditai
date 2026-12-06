@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...db.models import AuditRun, CompletenessCheck, Document, Finding, Project
 from ...export.exporter import compute_signoff_seal, export_bundle
 from ...security import UserContext, VaultService, record_audit_event
-from ...verifier.render import render_pdf_evidence_png
+from ...verifier.render import render_evidence_crop_for_finding
 from ..deps import get_project_scope, get_vault
 
 router = APIRouter(prefix="/projects/{pid}/exports", tags=["exports"])
@@ -95,40 +95,43 @@ async def download_export(
     if fmt in ("docx", "pdf"):
         docs_by_name = {d.doc_name: d for d in auth_docs}
         pdf_cache: dict[str, bytes] = {}
+        doc_rows_cache: dict[str, Document] = dict(docs_by_name)
+        all_docs_loaded = False
+
+        async def _preload_all_docs() -> None:
+            nonlocal all_docs_loaded
+            if all_docs_loaded:
+                return
+            rows = (await db.execute(select(Document).where(Document.project_id == proj.project_id))).scalars().all()
+            for row in rows:
+                doc_rows_cache.setdefault(row.doc_name, row)
+            all_docs_loaded = True
+
         for f in findings:
             if len(evidence_crops) >= _MAX_EMBEDDED_CROPS:
                 break
-            for ev in f.evidence_json or []:
-                doc_name = str(ev.get("document_name") or "")
-                page_no = ev.get("page")
-                if not doc_name.lower().endswith(".pdf") or not page_no:
-                    continue
-                doc = docs_by_name.get(doc_name)
+            if any(
+                str(ev.get("document_name") or "") not in doc_rows_cache
+                for ev in (f.evidence_json or [])
+                if str(ev.get("document_name") or "").lower().endswith(".pdf")
+            ):
+                await _preload_all_docs()
+
+            def _load_pdf(doc_name: str) -> bytes | None:
+                if doc_name in pdf_cache:
+                    return pdf_cache[doc_name]
+                doc = doc_rows_cache.get(doc_name)
                 if doc is None:
-                    doc = (
-                        await db.execute(
-                            select(Document).where(Document.project_id == proj.project_id, Document.doc_name == doc_name)
-                        )
-                    ).scalar_one_or_none()
-                if doc is None:
-                    continue
-                if doc.doc_name not in pdf_cache:
-                    try:
-                        pdf_cache[doc.doc_name] = vault.decrypt_all(proj.project_id, proj.wrapped_dek, doc.source_file_uri)
-                    except Exception:
-                        continue
+                    return None
                 try:
-                    crop_png = render_pdf_evidence_png(
-                        pdf_cache[doc.doc_name],
-                        int(page_no),
-                        bbox=ev.get("bbox"),
-                        mode="crop",
-                        dpi=110,
-                    )
-                    evidence_crops[str(f.finding_id)] = crop_png
-                    break
+                    pdf_cache[doc_name] = vault.decrypt_all(proj.project_id, proj.wrapped_dek, doc.source_file_uri)
+                    return pdf_cache[doc_name]
                 except Exception:
-                    continue
+                    return None
+
+            crop_png = render_evidence_crop_for_finding(f.evidence_json or [], _load_pdf, dpi=110)
+            if crop_png:
+                evidence_crops[str(f.finding_id)] = crop_png
 
     blob, media_type, fname = export_bundle(
         proj,

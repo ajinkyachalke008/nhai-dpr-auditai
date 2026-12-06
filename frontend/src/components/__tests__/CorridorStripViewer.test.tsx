@@ -70,5 +70,17 @@ describe("CorridorStripViewer", () => {
     if (findingDiamond) fireEvent.click(findingDiamond);
     const reviewLink = screen.getByRole("link", { name: /Open Evidence Inspector/i });
     expect(reviewLink).toHaveAttribute("href", "/projects/proj-1/review?findingId=f-101");
+
+    // Verify basis & severity filters and TCS gap click
+    expect(screen.getAllByText("116+670").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("172+900").length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(screen.getByRole("button", { name: "EXISTING Basis" }));
+    expect(document.querySelectorAll("circle").length).toBe(1); // Only KMZ marker circle remains when Design structure filtered out
+    fireEvent.change(screen.getByLabelText("Severity filter"), { target: { value: "Critical" } });
+    expect(document.querySelectorAll("polygon").length).toBe(0);
+    const tcsGapRect = document.querySelector('rect[fill="#EF4444"]');
+    expect(tcsGapRect).not.toBeNull();
+    if (tcsGapRect) fireEvent.click(tcsGapRect);
+    expect(screen.getByText(/Uncovered TCS Gap:/i)).toBeInTheDocument();
   });
 });

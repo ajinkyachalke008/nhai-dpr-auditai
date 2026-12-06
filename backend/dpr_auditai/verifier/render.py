@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from typing import Literal, Optional, Sequence
+from typing import Any, Literal, Mapping, Optional, Sequence
 
 import pymupdf
 from PIL import Image, ImageDraw
@@ -48,3 +48,31 @@ def render_pdf_evidence_png(
     out = io.BytesIO()
     img.save(out, format="PNG")
     return out.getvalue()
+
+
+def render_evidence_crop_for_finding(
+    evidence_items: Sequence[Mapping[str, Any]],
+    pdf_loader: Any,
+    *,
+    dpi: int = 110,
+) -> Optional[bytes]:
+    """Render a highlighted PNG crop for the first PDF-backed evidence item of a finding."""
+    for ev in evidence_items:
+        doc_name = str(ev.get("document_name") or "")
+        page_no = ev.get("page")
+        if not doc_name.lower().endswith(".pdf") or not page_no:
+            continue
+        pdf_bytes = pdf_loader(doc_name)
+        if not pdf_bytes:
+            continue
+        try:
+            return render_pdf_evidence_png(
+                pdf_bytes,
+                int(page_no),
+                bbox=ev.get("bbox"),
+                mode="crop",
+                dpi=dpi,
+            )
+        except Exception:
+            continue
+    return None
