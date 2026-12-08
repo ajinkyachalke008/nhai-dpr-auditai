@@ -14,7 +14,7 @@ from dpr_auditai.config import Settings
 from dpr_auditai.db.models import Project, User
 from dpr_auditai.db.session import create_engine_and_sessionmaker, get_scoped_db, init_schema
 from dpr_auditai.registry.completeness import evaluate_completeness
-from dpr_auditai.registry.document_registry import stage_and_register_upload
+from dpr_auditai.registry.document_registry import classify_doc_type, stage_and_register_upload
 from dpr_auditai.registry.precedence import override_document_authority, resolve_authority_precedence
 from dpr_auditai.security import VaultService, hash_password
 
@@ -122,5 +122,13 @@ async def test_zip_slip_precedence_and_completeness_matrix(tmp_path) -> None:
         )
         assert r1_doc.is_authoritative is True
         assert r4_doc.is_authoritative is False
+
+    # Filename doc_type classification with underscores/revision suffixes
+    assert classify_doc_type("Schedule_A_R1.pdf") == "schedule_a"
+    assert classify_doc_type("Schedule D_R1.pdf") == "schedule_d"
+    assert classify_doc_type("TCS_Schedule_R2.xlsx") == "tcs_schedule"
+    assert classify_doc_type("GAD_Plan_R1.pdf") == "road_furniture"
+    assert classify_doc_type("GAD_Alignment_R1.dxf") == "dxf"
+    assert classify_doc_type("Corridor_v1.kmz") == "kmz"
 
     await engine.dispose()
