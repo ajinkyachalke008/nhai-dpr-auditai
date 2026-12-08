@@ -104,6 +104,7 @@ class EvidenceVerifier:
                     any_manual = True
             elif mode in ("numeric_match", "cross_doc_comparison"):
                 is_xlsx = bool(ev_copy.sheet_name) or ev_copy.document_name.lower().endswith((".xlsx", ".xlsm"))
+                is_cad = ev_copy.document_name.lower().endswith(".dxf")
                 if is_xlsx:
                     if ev_copy.sheet_name and (ev_copy.row is not None or ev_copy.table_or_element_ref):
                         ev_copy.verified = True
@@ -111,6 +112,14 @@ class EvidenceVerifier:
                     else:
                         ev_copy.verified = False
                         ev_copy.verification_failure_reason = "Missing Excel sheet/row reference"
+                        any_manual = True
+                elif is_cad:
+                    if ev_copy.table_or_element_ref and ev_copy.quote:
+                        ev_copy.verified = True
+                        ev_copy.verification_failure_reason = None
+                    else:
+                        ev_copy.verified = False
+                        ev_copy.verification_failure_reason = "Missing DXF CAD layer reference"
                         any_manual = True
                 else:
                     if ev_copy.page is not None and ev_copy.bbox is not None:

@@ -1,6 +1,8 @@
 import type {
+  AuditDiffResponse,
   AuditLogItem,
   AuditRunItem,
+  AuditRunSummary,
   AuthUser,
   CompletenessCheckItem,
   CorridorData,
@@ -167,6 +169,22 @@ export async function triggerAudit(pid: string): Promise<AuditRunItem> {
 
 export async function getAuditStatus(pid: string, runId: string): Promise<AuditRunItem> {
   return apiFetch<AuditRunItem>(`/projects/${pid}/audits/${runId}`);
+}
+
+export async function listAuditRuns(pid: string): Promise<AuditRunSummary[]> {
+  return apiFetch<AuditRunSummary[]>(`/projects/${pid}/audits`);
+}
+
+export async function getAuditDiff(
+  pid: string,
+  baseRunId?: string,
+  targetRunId?: string
+): Promise<AuditDiffResponse> {
+  const qs = new URLSearchParams();
+  if (baseRunId) qs.set("base_run_id", baseRunId);
+  if (targetRunId) qs.set("target_run_id", targetRunId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<AuditDiffResponse>(`/projects/${pid}/audits/diff${suffix}`);
 }
 
 export async function listDisambiguation(pid: string): Promise<UncertainMatchItem[]> {

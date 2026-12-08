@@ -62,11 +62,23 @@ def test_conditional_ezdxf_skipped_when_absent_and_parses_when_present() -> None
 
     import ezdxf
     doc = ezdxf.new()
-    doc.modelspace().add_line((0, 0), (100, 0))
+    doc.layers.add("CL_ALIGN", color=5)
+    doc.layers.add("STRUCT_ANNO", color=1)
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (100, 0), dxfattribs={"layer": "CL_ALIGN"})
+    msp.add_lwpolyline([(0, 10), (50, 20), (100, 10)], dxfattribs={"layer": "CL_ALIGN"})
+    msp.add_text("VUP @ 121+300", dxfattribs={"layer": "STRUCT_ANNO", "insert": (25, 15)})
+    msp.add_mtext("FLYOVER CH 150+200", dxfattribs={"layer": "STRUCT_ANNO", "insert": (75, 15)})
     sbuf = io.StringIO()
     doc.write(sbuf)
     res = extract_dxf_conditional("alignment.dxf", sbuf.getvalue().encode("utf-8"))
-    assert res is not None and res["entity_count"] == 1
+    assert res is not None and res["entity_count"] == 4
+    assert len(res["vector_paths"]) == 2
+    assert res["bounds"] is not None
+    assert 121300 in res["detected_chainages_m"]
+    assert 150200 in res["detected_chainages_m"]
+    assert any(p["structure_hint"] == "VUP" for p in res["detected_structure_pins"])
+    assert any(l["name"] == "STRUCT_ANNO" for l in res["layers"])
 
 
 def test_optional_docling_and_paddleocr_installed() -> None:

@@ -340,6 +340,7 @@ async def get_project_corridor(
         "bypasses": corridor_meta.get("bypasses", []),
         "kmz_tracks": corridor_meta.get("kmz_tracks", []),
         "kmz_markers": corridor_meta.get("kmz_markers", []),
+        "dxf_drawings": corridor_meta.get("dxf_drawings", []),
         "curves_summary": curves_summary,
         "structures": struct_points,
         "findings": finding_pins,

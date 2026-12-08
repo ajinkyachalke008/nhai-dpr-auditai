@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -10,6 +11,7 @@ import openpyxl
 import pymupdf
 
 from ..core.nirikshak_bridge import ensure_nirikshak_on_path
+from ..core.spatial import parse_chainage
 
 ensure_nirikshak_on_path()
 from nirikshak.ingest.loader import Document, DocumentSet, Page, Table, _doc_id, _kind_for  # noqa: E402
@@ -231,14 +233,157 @@ def read_xlsx_bounded(
     return res
 
 
+_DXF_STRUCT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bLVUP\b", re.I), "LVUP"),
+    (re.compile(r"\bSVUP\b", re.I), "SVUP"),
+    (re.compile(r"\bVUP\b", re.I), "VUP"),
+    (re.compile(r"\bPUP\b", re.I), "PUP"),
+    (re.compile(r"\bFLY\s*OVER\b|\bFLYOVER\b", re.I), "FLYOVER"),
+    (re.compile(r"\bR\.?O\.?B\.?\b", re.I), "ROB"),
+    (re.compile(r"MAJOR\s*BRIDGE|\bMJB\b", re.I), "MAJOR_BRIDGE"),
+    (re.compile(r"MINOR\s*BRIDGE|\bMNB\b", re.I), "MINOR_BRIDGE"),
+    (re.compile(r"BOX\s*CULVERT", re.I), "BOX_CULVERT"),
+    (re.compile(r"PIPE\s*CULVERT|HPC\b", re.I), "PIPE_CULVERT"),
+    (re.compile(r"\bTCS\b", re.I), "TCS"),
+]
+
+
+def _clean_dxf_text(raw: str) -> str:
+    txt = re.sub(r"\\[A-Za-z][^;]*;", "", raw or "")
+    txt = txt.replace("\\P", " ").replace("{", "").replace("}", "")
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _detect_dxf_structure_hint(text: str) -> Optional[str]:
+    for rx, label in _DXF_STRUCT_PATTERNS:
+        if rx.search(text):
+            return label
+    return None
+
+
+def _downsample_xy(pts: list[list[float]], max_pts: int = 40) -> list[list[float]]:
+    if len(pts) <= max_pts:
+        return pts
+    step = (len(pts) - 1) / float(max_pts - 1)
+    sampled = [pts[int(round(i * step))] for i in range(max_pts - 1)]
+    sampled.append(pts[-1])
+    return sampled
+
+
 def extract_dxf_conditional(filename: str, data: bytes) -> Optional[dict[str, Any]]:
     """Load ezdxf strictly conditionally when an actual .dxf file is supplied."""
     if not filename.lower().endswith(".dxf"):
         return None
     import ezdxf
+
     doc = ezdxf.read(io.StringIO(data.decode("utf-8", errors="replace")))
     msp = doc.modelspace()
-    return {"filename": filename, "entity_count": len(msp)}
+
+    layer_counts: dict[str, int] = {}
+    layer_colors: dict[str, int] = {}
+    for layer in doc.layers:
+        lname = str(layer.dxf.name)
+        layer_colors[lname] = int(getattr(layer.dxf, "color", 7) or 7)
+
+    vector_paths: list[dict[str, Any]] = []
+    cad_annotations: list[dict[str, Any]] = []
+    detected_chainages: set[int] = set()
+    detected_pins: list[dict[str, Any]] = []
+    xs: list[float] = []
+    ys: list[float] = []
+
+    def _track_pt(x: float, y: float) -> list[float]:
+        rx, ry = round(float(x), 3), round(float(y), 3)
+        xs.append(rx)
+        ys.append(ry)
+        return [rx, ry]
+
+    entity_count = 0
+    for ent in msp:
+        ent_any: Any = ent
+        entity_count += 1
+        etype = ent.dxftype()
+        lname = str(getattr(ent.dxf, "layer", "0") or "0")
+        layer_counts[lname] = layer_counts.get(lname, 0) + 1
+
+        if etype == "LINE" and len(vector_paths) < 250:
+            s = ent.dxf.start
+            e = ent.dxf.end
+            vector_paths.append({
+                "layer": lname,
+                "closed": False,
+                "points": [_track_pt(s.x, s.y), _track_pt(e.x, e.y)],
+            })
+        elif etype == "LWPOLYLINE" and len(vector_paths) < 250:
+            raw_pts = [_track_pt(pt[0], pt[1]) for pt in ent_any.get_points("xy")]
+            if len(raw_pts) >= 2:
+                vector_paths.append({
+                    "layer": lname,
+                    "closed": bool(getattr(ent, "closed", False)),
+                    "points": _downsample_xy(raw_pts),
+                })
+        elif etype == "POLYLINE" and len(vector_paths) < 250:
+            raw_pts = [_track_pt(v.dxf.location.x, v.dxf.location.y) for v in ent_any.vertices]
+            if len(raw_pts) >= 2:
+                vector_paths.append({
+                    "layer": lname,
+                    "closed": bool(getattr(ent, "is_closed", False)),
+                    "points": _downsample_xy(raw_pts),
+                })
+        elif etype == "CIRCLE" and len(vector_paths) < 250:
+            c = ent.dxf.center
+            r = float(getattr(ent.dxf, "radius", 0.0) or 0.0)
+            if r > 0:
+                pts = [
+                    _track_pt(c.x - r, c.y),
+                    _track_pt(c.x, c.y + r),
+                    _track_pt(c.x + r, c.y),
+                    _track_pt(c.x, c.y - r),
+                ]
+                vector_paths.append({"layer": lname, "closed": True, "points": pts})
+        elif etype in ("TEXT", "MTEXT") and len(cad_annotations) < 300:
+            raw_txt = ent.plain_text() if etype == "MTEXT" and hasattr(ent, "plain_text") else str(getattr(ent.dxf, "text", "") or "")
+            cleaned = _clean_dxf_text(raw_txt)
+            if not cleaned:
+                continue
+            ins = getattr(ent.dxf, "insert", None)
+            pt = _track_pt(ins.x, ins.y) if ins is not None else [0.0, 0.0]
+            ch = parse_chainage(cleaned)
+            hint = _detect_dxf_structure_hint(cleaned)
+            if ch is not None:
+                detected_chainages.add(ch)
+            ann = {
+                "text": cleaned[:160],
+                "layer": lname,
+                "x": pt[0],
+                "y": pt[1],
+                "chainage_m": ch,
+                "structure_hint": hint,
+            }
+            cad_annotations.append(ann)
+            if (ch is not None or hint is not None) and len(detected_pins) < 150:
+                detected_pins.append(ann)
+
+    bounds = (
+        {"min_x": min(xs), "min_y": min(ys), "max_x": max(xs), "max_y": max(ys)}
+        if xs and ys
+        else None
+    )
+    layers_summary = [
+        {"name": k, "entity_count": v, "color": layer_colors.get(k, 7)}
+        for k, v in sorted(layer_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:50]
+    ]
+
+    return {
+        "filename": filename,
+        "entity_count": entity_count,
+        "layers": layers_summary,
+        "bounds": bounds,
+        "vector_paths": vector_paths,
+        "cad_annotations": cad_annotations,
+        "detected_chainages_m": sorted(detected_chainages)[:200],
+        "detected_structure_pins": detected_pins,
+    }
 
 
 class IntelRouter:

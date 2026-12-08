@@ -153,8 +153,9 @@ def run_engine_a(
     report_cost_inr: Optional[float] = None,
     report_cost_ref: Optional[dict[str, Any]] = None,
     contamination_hits: Optional[list[dict[str, Any]]] = None,
+    dxf_results: Optional[list[dict[str, Any]]] = None,
 ) -> list[CandidateFinding]:
-    """Run Engine A checks over Schedule facts, pre-link R008, Main Report cost, and contamination."""
+    """Run Engine A checks over Schedule facts, pre-link R008, cost drift, contamination, and CAD DXF cross-checks."""
     findings: list[CandidateFinding] = []
     audit = run_audit(facts)
 
@@ -293,5 +294,124 @@ def run_engine_a(
             ],
             suggested_action="Remove copy-pasted references from prior projects or mismatched lane templates.",
         ))
+
+    # ENG-A-CAD-001: Uploaded DXF CAD drawing chainage/structure cross-check vs Schedule-A/B
+    if dxf_results:
+        all_dxf_chainages: list[int] = []
+        primary_dxf = dxf_results[0]
+        for dr in dxf_results:
+            all_dxf_chainages.extend(int(c) for c in (dr.get("detected_chainages_m") or []))
+
+        if all_dxf_chainages:
+            design_major = [
+                s
+                for s in facts.structures_design
+                if s.kind in ("VUP", "LVUP", "SVUP", "FLYOVER", "MAJOR_BRIDGE", "ROB")
+            ]
+            missing_in_cad = [
+                s
+                for s in design_major
+                if not any(abs(s.chainage - dc) <= 250 for dc in all_dxf_chainages)
+            ]
+            if missing_in_cad:
+                sample = missing_in_cad[0]
+                src = sample.source
+                cad_filename = str(primary_dxf.get("filename") or "alignment.dxf")
+                findings.append(CandidateFinding(
+                    rule_id="ENG-A-CAD-001",
+                    engine="A",
+                    severity="Major",
+                    title="Design structure chainage not annotated in uploaded DXF CAD drawing",
+                    finding_text=(
+                        f"{len(missing_in_cad)} major design structure(s) (e.g. {sample.kind} @ {fmt(sample.chainage)}) "
+                        f"lack matching chainage callouts within +/-250 m in {cad_filename} "
+                        f"({len(all_dxf_chainages)} CAD chainage label(s) parsed)."
+                    ),
+                    evidence=[
+                        SevenPointEvidence(
+                            document_id=uuid.uuid5(uuid.NAMESPACE_DNS, src.doc_name if src else "Schedule B"),
+                            document_name=src.doc_name if src else "Schedule B",
+                            page=(src.page if src else 1) or 1,
+                            row=None,
+                            value=fmt(sample.chainage),
+                            table_or_element_ref=(src.table or src.section) if src else f"Schedule {sample.kind}",
+                            unit="m",
+                            comparison_pair={
+                                "observed": fmt(sample.chainage),
+                                "expected_or_counterpart": f"{len(all_dxf_chainages)} DXF callouts",
+                                "affected_chainages": [int(s.chainage) for s in missing_in_cad[:30]],
+                            },
+                            tolerance={"abs_tol_m": 250, "rule_operator": "<="},
+                            verification_mode="cross_doc_comparison",
+                            bbox=tuple(src.bbox) if (src and src.bbox) else None,
+                            quote=((src.quote if src else None) or f"{sample.kind} at {fmt(sample.chainage)}")[:300],
+                        ),
+                        SevenPointEvidence(
+                            document_id=uuid.uuid5(uuid.NAMESPACE_DNS, cad_filename),
+                            document_name=cad_filename,
+                            page=None,
+                            row=None,
+                            value=len(all_dxf_chainages),
+                            table_or_element_ref=f"DXF Modelspace ({primary_dxf.get('entity_count', 0)} entities)",
+                            unit="callouts",
+                            comparison_pair={
+                                "observed": [fmt(c) for c in all_dxf_chainages[:8]],
+                                "expected_or_counterpart": fmt(sample.chainage),
+                            },
+                            tolerance={"abs_tol_m": 250, "rule_operator": "present_within"},
+                            verification_mode="cross_doc_comparison",
+                            quote=f"DXF {cad_filename}: chainages {', '.join(fmt(c) for c in all_dxf_chainages[:5])}"[:300],
+                        ),
+                    ],
+                    chainage_m=int(sample.chainage),
+                    doc_type="dxf",
+                    code_ref="Schedule-B Structure Inventory vs Plan & Profile / GAD CAD Drawing",
+                    suggested_action="Update DXF CAD alignment labels or reconcile structure chainages against Schedule-B.",
+                ))
+
+            sched_all_ch = [s.chainage for s in facts.all_structures]
+            unscheduled_cad = [
+                p
+                for p in (primary_dxf.get("detected_structure_pins") or [])
+                if p.get("structure_hint")
+                and p.get("chainage_m") is not None
+                and not any(abs(int(p["chainage_m"]) - sc) <= 250 for sc in sched_all_ch)
+            ]
+            if unscheduled_cad:
+                pin = unscheduled_cad[0]
+                ch = int(pin["chainage_m"])
+                cad_filename = str(primary_dxf.get("filename") or "alignment.dxf")
+                findings.append(CandidateFinding(
+                    rule_id="ENG-A-CAD-001",
+                    engine="A",
+                    severity="Major",
+                    title="DXF CAD structure callout absent from Schedule-A/B inventories",
+                    finding_text=(
+                        f"CAD drawing {cad_filename} annotates '{pin['text']}' ({pin['structure_hint']} @ {fmt(ch)}), "
+                        f"which has no matching structure in Schedule-A or Schedule-B within +/-250 m."
+                    ),
+                    evidence=[
+                        SevenPointEvidence(
+                            document_id=uuid.uuid5(uuid.NAMESPACE_DNS, cad_filename),
+                            document_name=cad_filename,
+                            page=None,
+                            row=None,
+                            value=pin["text"],
+                            table_or_element_ref=f"DXF Layer {pin.get('layer', '0')}",
+                            unit="callout",
+                            comparison_pair={
+                                "observed": f"{pin['structure_hint']} @ {fmt(ch)}",
+                                "expected_or_counterpart": "Schedule-A/B entry within 250 m",
+                            },
+                            tolerance={"abs_tol_m": 250, "rule_operator": "present_within"},
+                            verification_mode="cross_doc_comparison",
+                            quote=f"Layer {pin.get('layer', '0')}: {pin['text']}"[:300],
+                        )
+                    ],
+                    chainage_m=ch,
+                    doc_type="dxf",
+                    code_ref="Plan & Profile / GAD DXF vs Schedule-A/B",
+                    suggested_action="Add the missing structure to Schedule-A/B or remove the superseded CAD callout.",
+                ))
 
     return findings

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { computeAxisTicks, formatChainage } from "@/lib/chainage";
 import type { CorridorData, CorridorFindingPin, CorridorStructurePoint } from "@/lib/types";
 import { AlignmentProfileChart } from "./corridor/AlignmentProfileChart";
+import { DxfCadPreview } from "./corridor/DxfCadPreview";
 import { StructureClearanceDiagram } from "./corridor/StructureClearanceDiagram";
 import { TcsCrossSectionBlueprint } from "./corridor/TcsCrossSectionBlueprint";
 
@@ -576,6 +577,11 @@ export function CorridorStripViewer({ projectId, corridor }: CorridorStripViewer
         corridor={corridor}
         onSelectChainage={setSelectedChainageM}
       />
+
+      {/* Uploaded CAD (.dxf) Vector Preview & Callout Cross-Check */}
+      {(corridor.dxf_drawings ?? []).length > 0 && (
+        <DxfCadPreview corridor={corridor} onSelectChainage={setSelectedChainageM} />
+      )}
 
       {/* Offline KMZ Geo-Alignment or Length Reconciliation Ledger */}
       <section className="dpr-surface p-5">

@@ -278,6 +278,38 @@ export interface KmzMarker {
   lat: number;
 }
 
+export interface DxfLayerSummary {
+  name: string;
+  entity_count: number;
+  color: number;
+}
+
+export interface DxfVectorPath {
+  layer: string;
+  closed: boolean;
+  points: [number, number][];
+}
+
+export interface DxfAnnotationPin {
+  text: string;
+  layer: string;
+  x: number;
+  y: number;
+  chainage_m: number | null;
+  structure_hint: string | null;
+}
+
+export interface DxfDrawingData {
+  filename: string;
+  entity_count: number;
+  layers: DxfLayerSummary[];
+  bounds: { min_x: number; min_y: number; max_x: number; max_y: number } | null;
+  vector_paths: DxfVectorPath[];
+  cad_annotations: DxfAnnotationPin[];
+  detected_chainages_m: number[];
+  detected_structure_pins: DxfAnnotationPin[];
+}
+
 export interface CorridorData {
   project_id: string;
   project_code: string;
@@ -293,6 +325,7 @@ export interface CorridorData {
   bypasses?: BypassInterval[];
   kmz_tracks: KmzTrack[];
   kmz_markers: KmzMarker[];
+  dxf_drawings?: DxfDrawingData[];
   curves_summary: {
     total_hcurves: number;
     total_vcurves: number;
@@ -379,4 +412,67 @@ export interface SeedSampleResponse {
   run_id: string;
   status: string;
   already_seeded: boolean;
+}
+
+export interface AuditRunSummary {
+  run_id: string;
+  project_id: string;
+  status: string;
+  progress_pct: number;
+  current_stage: string;
+  error_detail: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  findings_total: number | null;
+  structures_linked: number | null;
+  civil_cost_inr: number | null;
+  total_a_inr: number | null;
+  design_length_km: number | null;
+  tcs_segments_count: number | null;
+  dxf_entities_total: number;
+  authoritative_doc_count: number;
+}
+
+export interface AuditDiffFinding {
+  finding_id: string;
+  rule_id: string;
+  engine: string;
+  severity: string;
+  title: string;
+  status?: string;
+  base_status?: string;
+  target_status?: string;
+  live_status?: string;
+  verdict_preserved?: boolean;
+  fingerprint: string;
+  chainage_m: number | null;
+}
+
+export interface AuditDiffDocumentChange {
+  doc_type: string;
+  change_type: "upgraded" | "added" | "removed" | "unchanged" | "initial";
+  base_doc_name: string | null;
+  base_revision: string | null;
+  target_doc_name: string | null;
+  target_revision: string | null;
+}
+
+export interface AuditDiffResponse {
+  base_run: AuditRunSummary | null;
+  target_run: AuditRunSummary | null;
+  resolved_findings: AuditDiffFinding[];
+  new_findings: AuditDiffFinding[];
+  persistent_findings: AuditDiffFinding[];
+  document_changes: AuditDiffDocumentChange[];
+  metric_deltas: {
+    resolved_count?: number;
+    new_count?: number;
+    persistent_count?: number;
+    findings_delta?: number;
+    civil_cost_delta_inr?: number | null;
+    total_a_delta_inr?: number | null;
+    design_length_delta_km?: number | null;
+    tcs_segments_delta?: number | null;
+    dxf_entities_delta?: number | null;
+  };
 }

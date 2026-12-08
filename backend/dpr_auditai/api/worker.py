@@ -47,6 +47,7 @@ def _build_corridor_telemetry(
     kmz_tracks: list[dict[str, Any]],
     kmz_markers: list[dict[str, Any]],
     kmz_length_km: float,
+    dxf_results: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compute covered/gap TCS segments, road tables, curve envelopes, clearances, and KMZ telemetry."""
     ensure_nirikshak_on_path()
@@ -217,6 +218,7 @@ def _build_corridor_telemetry(
         "bypasses": bypasses_list[:50],
         "kmz_tracks": kmz_tracks,
         "kmz_markers": kmz_markers,
+        "dxf_drawings": dxf_results or [],
         "curves_summary": {
             "total_hcurves": len(align_curves),
             "total_vcurves": len(vcurves_list),
@@ -287,6 +289,7 @@ async def execute_audit_pipeline(
         sheets = intel["sheets"]
         pdf_metas = intel["pdf_metas"]
         formula_errors = intel["formula_errors"]
+        dxf_results = intel.get("dxf_results", [])
 
         sched_data = extract_schedule_bundle_facts(ds, sheets)
         facts = sched_data["facts"]
@@ -352,6 +355,7 @@ async def execute_audit_pipeline(
             report_cost_inr=report_data["report_cost_inr"],
             report_cost_ref=report_data["report_cost_ref"],
             contamination_hits=report_data["contamination_hits"],
+            dxf_results=dxf_results,
         ))
         candidates.extend(run_engine_b(
             facts,
@@ -391,10 +395,12 @@ async def execute_audit_pipeline(
                 kmz_tracks=kmz_tracks,
                 kmz_markers=kmz_markers,
                 kmz_length_km=round(kmz_length_km, 3),
+                dxf_results=dxf_results,
             )
             overview_meta = {
                 "documents_count": len(auth_docs),
                 "pages_indexed": int(getattr(ds, "total_pages", 0) or 0),
+                "dxf_entities_total": sum(int(d.get("entity_count") or 0) for d in dxf_results),
                 "compared_summary": {
                     "civil_cost_inr": facts.cost.stated_total_civil if facts.cost else None,
                     "labour_cess_inr": facts.cost.labour_cess if facts.cost else None,
@@ -413,6 +419,32 @@ async def execute_audit_pipeline(
                     },
                 },
             }
+            findings_snapshot = [
+                {
+                    "finding_id": str(f.finding_id),
+                    "rule_id": f.rule_id,
+                    "engine": f.engine,
+                    "severity": f.severity,
+                    "title": f.title,
+                    "status": f.status,
+                    "fingerprint": f.fingerprint,
+                    "chainage_m": f.chainage_m,
+                    "prior_finding_id": str(f.prior_finding_id) if f.prior_finding_id else None,
+                }
+                for f in emitted
+            ]
+            auth_docs_snapshot = [
+                {
+                    "document_id": str(d.document_id),
+                    "doc_name": d.doc_name,
+                    "doc_type": d.doc_type,
+                    "revision_number": d.revision_number,
+                    "revision_seq": d.revision_seq,
+                    "status": d.status,
+                    "sha256": d.sha256[:12],
+                }
+                for d in auth_docs
+            ]
             run = (await db.execute(select(AuditRun).where(AuditRun.run_id == run_id))).scalar_one()
             run.status = "completed"
             run.progress_pct = 100
@@ -424,6 +456,8 @@ async def execute_audit_pipeline(
                 "findings_total": len(emitted),
                 "corridor": corridor_meta,
                 "overview": overview_meta,
+                "findings_snapshot": findings_snapshot,
+                "authoritative_docs_snapshot": auth_docs_snapshot,
             }
             await record_audit_event(
                 db,

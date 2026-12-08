@@ -8,6 +8,7 @@ import { CorridorStripViewer } from "@/components/CorridorStripViewer";
 import { DisambiguationQueue } from "@/components/DisambiguationQueue";
 import { EvidenceInspectorPdfJs } from "@/components/EvidenceInspectorPdfJs";
 import { FindingStatusPanel } from "@/components/FindingStatusPanel";
+import { RevisionsDiffPanel } from "@/components/RevisionsDiffPanel";
 import {
   IconAlertTriangle,
   IconCheckCircle,
@@ -55,6 +56,7 @@ type ConsoleTab =
   | "accuracy"
   | "corridor"
   | "completeness"
+  | "revisions"
   | "evidence"
   | "export";
 
@@ -566,6 +568,7 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             { id: "accuracy", label: "Accuracy Benchmark" },
             { id: "corridor", label: "Corridor SLD & KMZ" },
             { id: "completeness", label: "Completeness & Disambiguation" },
+            { id: "revisions", label: "Revisions & Diff" },
             { id: "evidence", label: "Evidence Inspector" },
             { id: "export", label: "Export & Audit Trail" },
           ] as const
@@ -906,6 +909,14 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             onResolve={handleResolveDisambig}
           />
         </div>
+      )}
+
+      {tab === "revisions" && (
+        <RevisionsDiffPanel
+          projectId={activeProjectId}
+          userRole={dash?.effective_role ?? "auditor"}
+          onReauditComplete={() => void loadWorkspace()}
+        />
       )}
 
       {tab === "evidence" && (

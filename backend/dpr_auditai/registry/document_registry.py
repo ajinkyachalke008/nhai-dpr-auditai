@@ -26,6 +26,8 @@ from nirikshak.ingest.loader import _safe_join  # noqa: E402
 _ALLOWED_EXTS = (".pdf", ".xlsx", ".xlsm", ".pptx", ".kmz", ".dxf")
 
 _DOC_TYPE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\.kmz$", re.I), "kmz"),
+    (re.compile(r"\.dxf$", re.I), "dxf"),
     (re.compile(r"schedule[\s\-_]*a\b", re.I), "schedule_a"),
     (re.compile(r"schedule[\s\-_]*b\b", re.I), "schedule_b"),
     (re.compile(r"schedule[\s\-_]*c\b", re.I), "schedule_c"),
@@ -40,8 +42,6 @@ _DOC_TYPE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"plan\s*(&|and)?\s*profile", re.I), "plan_profile"),
     (re.compile(r"furniture|gad\b", re.I), "road_furniture"),
     (re.compile(r"patsc|\.pptx$", re.I), "patsc_ppt"),
-    (re.compile(r"\.kmz$", re.I), "kmz"),
-    (re.compile(r"\.dxf$", re.I), "dxf"),
 ]
 
 _REV_RX = re.compile(r"(?:^|[\s\-_(])R(\d{1,3})(?:$|[\s\-_).])", re.IGNORECASE)

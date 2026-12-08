@@ -250,4 +250,65 @@ async def test_corridor_endpoint_and_export_seal_api(tmp_path) -> None:
             assert len(sc["curves_summary"]["vcurves"]) == 10
             assert sc["curves_summary"]["vcurves"][0]["chainage_m"] == 123500
             assert any(f["chainage_m"] is not None for f in sc["findings"])
+
+            # Upload revised Schedule B (fixing R012/R001-like state via DXF) + DXF CAD drawing & inspect Run-vs-Run Diff
+            import ezdxf
+            dxf_doc = ezdxf.new()
+            dxf_doc.layers.add("CAD_STRUCT", color=3)
+            msp = dxf_doc.modelspace()
+            msp.add_lwpolyline([(0, 0), (500, 120)], dxfattribs={"layer": "CAD_STRUCT"})
+            msp.add_text("VUP @ 121+300", dxfattribs={"layer": "CAD_STRUCT", "insert": (100, 20)})
+            msp.add_text("ROB @ 199+900", dxfattribs={"layer": "CAD_STRUCT", "insert": (450, 90)})
+            dxf_buf = io.StringIO()
+            dxf_doc.write(dxf_buf)
+
+            # Triage one finding as Accepted in Run 1 so Run 2 verifies verdict preservation
+            f_list1 = (await client.get(f"/api/v1/projects/{seed_pid}/findings", headers=headers)).json()
+            acc_target = next(f for f in f_list1 if f["rule_id"] == "ENG-A-COMP-001")
+            tr_res = await client.patch(
+                f"/api/v1/projects/{seed_pid}/findings/{acc_target['finding_id']}/status",
+                headers=headers,
+                json={"to_status": "Accepted", "rationale": "Confirmed Appendix A-IV empty in Run 1"},
+            )
+            assert tr_res.status_code == 200
+
+            rev_up = await client.post(
+                f"/api/v1/projects/{seed_pid}/documents/upload",
+                headers=headers,
+                files=[("files", ("GAD_Alignment_R1.dxf", dxf_buf.getvalue().encode("utf-8"), "application/dxf"))],
+                data={"doc_status": "approved"},
+            )
+            assert rev_up.status_code == 201
+
+            run3_res = await client.post(f"/api/v1/projects/{seed_pid}/audits/run", headers=headers)
+            assert run3_res.status_code == 202
+            run3_id = run3_res.json()["run_id"]
+            for _ in range(40):
+                st3 = await client.get(f"/api/v1/projects/{seed_pid}/audits/{run3_id}", headers=headers)
+                if st3.json()["status"] == "completed":
+                    break
+                import asyncio
+                await asyncio.sleep(0.1)
+            assert st3.json()["status"] == "completed"
+
+            # Verify DXF telemetry & CAD cross-check findings + Run-vs-Run Diff API
+            cor3 = (await client.get(f"/api/v1/projects/{seed_pid}/corridor", headers=headers)).json()
+            assert len(cor3["dxf_drawings"]) == 1
+            assert cor3["dxf_drawings"][0]["entity_count"] == 3
+            assert any(f["rule_id"] == "ENG-A-CAD-001" for f in cor3["findings"])
+
+            runs_list = (await client.get(f"/api/v1/projects/{seed_pid}/audits", headers=headers)).json()
+            assert len(runs_list) >= 2
+            diff_res = await client.get(
+                f"/api/v1/projects/{seed_pid}/audits/diff?base_run_id={seed_run}&target_run_id={run3_id}",
+                headers=headers,
+            )
+            assert diff_res.status_code == 200
+            diff_data = diff_res.json()
+            assert any(nf["rule_id"] == "ENG-A-CAD-001" for nf in diff_data["new_findings"])
+            assert any(
+                pf["rule_id"] == "ENG-A-COMP-001" and pf["verdict_preserved"] is True
+                for pf in diff_data["persistent_findings"]
+            )
+            assert any(dc["change_type"] == "added" and dc["doc_type"] == "dxf" for dc in diff_data["document_changes"])
             assert isinstance(AuditRun.__tablename__, str)
