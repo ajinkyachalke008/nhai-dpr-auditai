@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import uuid
 import zipfile
-from datetime import date
 
 import openpyxl
 import pytest
@@ -100,7 +99,7 @@ async def test_zip_slip_precedence_and_completeness_matrix(tmp_path) -> None:
         assert r1_doc.is_authoritative is False
         assert r4_doc.supersedes_document_id == r1_doc.document_id
 
-        # Completeness evaluation
+        # Completeness evaluation across all canonical states
         run_id = uuid.uuid4()
         checks = await evaluate_completeness(
             db, proj, resolved, run_id,
@@ -111,10 +110,21 @@ async def test_zip_slip_precedence_and_completeness_matrix(tmp_path) -> None:
             },
         )
         by_key = {c.required_item_key: c.state for c in checks}
-        assert by_key["schedule_a"] == "Found"
+        assert by_key["schedule_a"] == "Found and successfully processed"
         assert by_key["schedule_b"] == "Unreadable"
-        assert by_key["boq"] == "Not verified"
+        assert by_key["boq"] == "Present but not verified"
         assert by_key["schedule_c"] == "Missing"
+
+        unprocessed_checks = await evaluate_completeness(
+            None, proj, resolved, uuid.uuid4(),
+            extracted_signals={str(docs_other[0].document_id): {"unreadable": True, "error": "Invalid PDF magic header"}},
+            persist=False,
+            default_unprocessed=True,
+        )
+        unproc_by_key = {c.required_item_key: c.state for c in unprocessed_checks}
+        assert unproc_by_key["schedule_a"] == "Uploaded but not processed"
+        assert unproc_by_key["schedule_b"] == "Unreadable"
+        assert unproc_by_key["schedule_c"] == "Missing"
 
         # Officer override flips R1 to authoritative
         await override_document_authority(

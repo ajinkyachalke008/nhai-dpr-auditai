@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { documentFileUrl, evidenceRenderUrl, getStoredToken } from "@/lib/api-client";
-import type { DocumentItem, FindingItem, SevenPointEvidence } from "@/lib/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { documentFileUrl, evidenceRenderUrl, getStoredToken, inspectEvidence } from "@/lib/api-client";
+import type { DocumentItem, EvidenceInspectPayload, FindingItem, SevenPointEvidence } from "@/lib/types";
 
 interface EvidenceInspectorPdfJsProps {
   projectId: string;
@@ -18,10 +18,17 @@ export function EvidenceInspectorPdfJs({
   const [evIdx, setEvIdx] = useState(0);
   const [pdfRenderOk, setPdfRenderOk] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [inspectData, setInspectData] = useState<EvidenceInspectPayload | null>(null);
+  const [inspectLoading, setInspectLoading] = useState(false);
+  const [inspectError, setInspectError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const evidences = finding.evidence_json || [];
   const ev: SevenPointEvidence | undefined = evidences[evIdx] ?? evidences[0];
+  const evDocName = ev?.document_name ?? "";
+  const isPdfDoc = evDocName.toLowerCase().endsWith(".pdf");
+  const isXlsxDoc = evDocName.toLowerCase().endsWith(".xlsx") || evDocName.toLowerCase().endsWith(".xlsm");
+  const isDxfDoc = evDocName.toLowerCase().endsWith(".dxf");
 
   const matchedDoc = ev
     ? documents.find((d) => d.doc_name === ev.document_name) ??
@@ -36,6 +43,8 @@ export function EvidenceInspectorPdfJs({
     let cancelled = false;
     setPdfRenderOk(false);
     setRenderError(null);
+    setInspectData(null);
+    setInspectError(null);
 
     async function renderWithPdfJs() {
       if (!ev || !matchedDoc || !matchedDoc.doc_name.toLowerCase().endsWith(".pdf") || !ev.page) {
@@ -83,10 +92,51 @@ export function EvidenceInspectorPdfJs({
       }
     }
     void renderWithPdfJs();
+
+    async function loadStructuredEvidence() {
+      if (!ev || (!isXlsxDoc && !isDxfDoc)) return;
+      setInspectLoading(true);
+      try {
+        const res = await inspectEvidence(projectId, finding.finding_id, evIdx);
+        if (!cancelled) setInspectData(res);
+      } catch (err) {
+        if (!cancelled) setInspectError(err instanceof Error ? err.message : "Failed to inspect source artifact");
+      } finally {
+        if (!cancelled) setInspectLoading(false);
+      }
+    }
+    void loadStructuredEvidence();
+
     return () => {
       cancelled = true;
     };
-  }, [projectId, matchedDoc, ev]);
+  }, [projectId, finding.finding_id, evIdx, matchedDoc, ev, isXlsxDoc, isDxfDoc]);
+
+  const dxfProjection = useMemo(() => {
+    const drawing = inspectData?.kind === "dxf" ? inspectData.drawing : null;
+    if (!drawing?.bounds) return null;
+    const { min_x, min_y, max_x, max_y } = drawing.bounds;
+    const spanX = Math.max(1, max_x - min_x);
+    const spanY = Math.max(1, max_y - min_y);
+    const toSvg = (x: number, y: number): [number, number] => [
+      20 + ((x - min_x) / spanX) * 560,
+      200 - ((y - min_y) / spanY) * 180,
+    ];
+    const paths = (drawing.vector_paths ?? []).map((vp) => ({
+      layer: vp.layer,
+      closed: vp.closed,
+      pointsAttr: vp.points.map((p) => toSvg(p[0], p[1]).join(",")).join(" "),
+    }));
+    const pins = (drawing.detected_structure_pins ?? []).map((pin) => {
+      const [sx, sy] = toSvg(pin.x, pin.y);
+      const isTarget =
+        inspectData?.target_chainage_m != null &&
+        pin.chainage_m != null &&
+        Math.abs(pin.chainage_m - inspectData.target_chainage_m) <= 250;
+      return { ...pin, sx, sy, isTarget };
+    });
+    return { paths, pins, drawing };
+  }, [inspectData]);
 
   if (!ev) {
     return (
@@ -182,7 +232,7 @@ export function EvidenceInspectorPdfJs({
         {ev.quote}
       </pre>
 
-      {ev.page && matchedDoc && matchedDoc.doc_name.toLowerCase().endsWith(".pdf") ? (
+      {ev.page && matchedDoc && isPdfDoc ? (
         <div className="space-y-2">
           <canvas ref={canvasRef} className={pdfRenderOk ? "w-full rounded border border-slate-300" : "hidden"} />
           {!pdfRenderOk && (
@@ -196,8 +246,106 @@ export function EvidenceInspectorPdfJs({
             </div>
           )}
         </div>
+      ) : isXlsxDoc ? (
+        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#142D4F]">
+              XLSX Workbook Evidence Inspector · {inspectData?.sheet_name ?? ev.sheet_name ?? "Sheet"}
+            </span>
+            {inspectData?.target_row != null && (
+              <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
+                Highlighted Row #{inspectData.target_row}
+              </span>
+            )}
+          </div>
+          {inspectLoading && <p className="text-xs text-slate-500">Loading workbook slice from Vault...</p>}
+          {inspectError && <p className="text-xs text-amber-700">Workbook preview unavailable ({inspectError}).</p>}
+          {inspectData?.kind === "xlsx" && inspectData.rows && inspectData.rows.length > 0 && (
+            <div className="max-h-72 overflow-auto rounded border border-slate-200">
+              <table className="min-w-full border-collapse text-xs">
+                <tbody>
+                  {inspectData.rows.map((r) => {
+                    const isTarget = inspectData.target_row != null && r.row_num === inspectData.target_row;
+                    return (
+                      <tr
+                        key={r.row_num}
+                        className={
+                          isTarget
+                            ? "bg-amber-100/90 font-semibold text-slate-950"
+                            : r.is_header
+                            ? "bg-slate-100 font-semibold text-slate-800"
+                            : "border-t border-slate-100 text-slate-700"
+                        }
+                      >
+                        <td className="border-r border-slate-200 px-2 py-1 font-mono text-[11px] text-slate-500">
+                          {r.row_num}
+                        </td>
+                        {r.cells.map((cell, cIdx) => (
+                          <td key={cIdx} className="max-w-[220px] truncate border-r border-slate-100 px-2 py-1">
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : isDxfDoc ? (
+        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#142D4F]">
+              DXF CAD Drawing Evidence Inspector · {inspectData?.document_name ?? ev.document_name}
+            </span>
+            {dxfProjection && (
+              <span className="font-mono text-[11px] text-slate-600">
+                {dxfProjection.drawing.entity_count} entities · {dxfProjection.pins.length} structure callout(s)
+              </span>
+            )}
+          </div>
+          {inspectLoading && <p className="text-xs text-slate-500">Loading CAD vector geometry from Vault...</p>}
+          {inspectError && <p className="text-xs text-amber-700">DXF preview unavailable ({inspectError}).</p>}
+          {dxfProjection && (
+            <svg
+              viewBox="0 0 600 220"
+              className="h-56 w-full rounded border border-slate-800 bg-slate-950"
+              role="img"
+              aria-label="DXF CAD evidence vector canvas"
+            >
+              {dxfProjection.paths.map((p, i) =>
+                p.closed ? (
+                  <polygon key={i} points={p.pointsAttr} fill="none" stroke="#38BDF8" strokeWidth={1.2} />
+                ) : (
+                  <polyline key={i} points={p.pointsAttr} fill="none" stroke="#38BDF8" strokeWidth={1.2} />
+                )
+              )}
+              {dxfProjection.pins.map((pin, idx) => (
+                <g key={idx}>
+                  <circle
+                    cx={pin.sx}
+                    cy={pin.sy}
+                    r={pin.isTarget ? 6 : 4}
+                    fill={pin.isTarget ? "#F59E0B" : "#10B981"}
+                    stroke="#FFFFFF"
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={pin.sx + 7}
+                    y={pin.sy + 3}
+                    fontSize={9}
+                    fill={pin.isTarget ? "#FDE68A" : "#E2E8F0"}
+                  >
+                    {pin.text.slice(0, 26)}
+                  </text>
+                </g>
+              ))}
+            </svg>
+          )}
+        </div>
       ) : (
-        <p className="text-xs text-slate-500">Spreadsheet / tabular reference — verified directly from workbook row.</p>
+        <p className="text-xs text-slate-500">Tabular / auxiliary evidence reference — verified directly from extracted dataset.</p>
       )}
     </div>
   );

@@ -21,7 +21,11 @@ from ..engines.rule_catalog import seed_rule_definitions
 from ..extractors.alignment import extract_alignment_curves
 from ..extractors.auxiliary import extract_kmz_coordinates, extract_pptx_text
 from ..extractors.boq import extract_boq_payload
-from ..extractors.reports import extract_report_cost_and_contamination
+from ..extractors.reports import (
+    extract_pdf_drawing_callouts,
+    extract_report_cost_and_contamination,
+    extract_traffic_and_pavement_facts,
+)
 from ..extractors.schedules import extract_schedule_bundle_facts
 from ..intel.router import IntelRouter
 from ..lifecycle.reaudit import reconcile_reaudit_findings
@@ -255,6 +259,9 @@ async def execute_audit_pipeline(
         kmz_tracks: list[dict[str, Any]] = []
         kmz_markers: list[dict[str, Any]] = []
         kmz_length_km = 0.0
+        kmz_stats_by_doc: dict[str, int] = {}
+        pptx_stats_by_doc: dict[str, int] = {}
+        doc_processing_errors: dict[str, str] = {}
         async with get_scoped_db(maker, project_id=project_id, user_id=actor_id) as db:
             await seed_rule_definitions(db)
             proj = (await db.execute(select(Project).where(Project.project_id == project_id))).scalar_one()
@@ -264,14 +271,19 @@ async def execute_audit_pipeline(
             authoritative_hashes = {d.doc_name: d.sha256 for d in auth_docs}
 
             for d in auth_docs:
-                blob = vault.decrypt_all(proj.project_id, proj.wrapped_dek, d.source_file_uri)
+                try:
+                    blob = vault.decrypt_all(proj.project_id, proj.wrapped_dek, d.source_file_uri)
+                except Exception as exc:
+                    doc_processing_errors[str(d.document_id)] = f"Vault decryption failed: {exc}"
+                    continue
                 decrypted_payloads.append((str(d.document_id), d.doc_name, blob))
                 if d.doc_name.lower().endswith(".pptx"):
                     try:
                         pptx = extract_pptx_text(d.doc_name, blob)
                         aux_texts.append((d.doc_name, "\n".join(pptx["slides"])))
-                    except Exception:
-                        pass
+                        pptx_stats_by_doc[str(d.document_id)] = int(pptx.get("slide_count") or len(pptx["slides"]))
+                    except Exception as exc:
+                        doc_processing_errors[str(d.document_id)] = f"PPTX processing failed: {exc}"
                 elif d.doc_name.lower().endswith(".kmz"):
                     try:
                         kmz = extract_kmz_coordinates(d.doc_name, blob)
@@ -279,8 +291,9 @@ async def execute_audit_pipeline(
                         kmz_tracks.extend(kmz.get("tracks", []))
                         kmz_markers.extend(kmz.get("markers", []))
                         kmz_length_km += float(kmz.get("length_km") or 0.0)
-                    except Exception:
-                        pass
+                        kmz_stats_by_doc[str(d.document_id)] = int(kmz.get("coordinate_points") or 0)
+                    except Exception as exc:
+                        doc_processing_errors[str(d.document_id)] = f"KMZ processing failed: {exc}"
 
         await _set_stage(30, "intel_extraction")
         router = IntelRouter()
@@ -288,8 +301,10 @@ async def execute_audit_pipeline(
         ds = intel["document_set"]
         sheets = intel["sheets"]
         pdf_metas = intel["pdf_metas"]
+        pdf_table_counts = intel.get("pdf_table_counts", {})
         formula_errors = intel["formula_errors"]
         dxf_results = intel.get("dxf_results", [])
+        doc_processing_errors.update(intel.get("doc_errors", {}))
 
         sched_data = extract_schedule_bundle_facts(ds, sheets)
         facts = sched_data["facts"]
@@ -308,23 +323,160 @@ async def execute_audit_pipeline(
             project_code=proj.code,
             aux_texts=aux_texts,
         )
+        chapter_facts = extract_traffic_and_pavement_facts(ds)
+        pdf_drawing_results = extract_pdf_drawing_callouts(ds, pdf_metas=pdf_metas)
 
-        # Build completeness signals
+        # Build authentic per-document completeness signals (zero hardcoded defaults)
         signals: dict[str, dict[str, Any]] = {}
         unreadable_names: set[str] = set()
+        dxf_by_name = {str(dr.get("filename") or ""): dr for dr in dxf_results}
+        pdf_draw_by_name = {str(pr.get("filename") or ""): pr for pr in pdf_drawing_results}
+        chapter_count_by_doc: dict[str, int] = {}
+        for rec in chapter_facts.get("records", []):
+            dn = str(rec.get("doc_name") or "")
+            chapter_count_by_doc[dn] = chapter_count_by_doc.get(dn, 0) + 1
+        chapter_unparsed_docs = {
+            str(u.get("doc_name") or "") for u in chapter_facts.get("unparsed_docs", [])
+        }
+        tcs_sheet_present_in_workbook: dict[str, bool] = {}
+        for sk in sheets:
+            wb_name, sname = sk.split("::", 1) if "::" in sk else (sk, "")
+            if "tcs schedule" in sname.lower():
+                tcs_sheet_present_in_workbook[wb_name] = True
+
         for d in auth_docs:
-            meta = pdf_metas.get(str(d.document_id))
-            sig: dict[str, Any] = {"fact_count": 1}
-            if meta:
-                if meta.unreadable:
-                    sig["unreadable"] = True
-                    sig["error"] = meta.error or "Unreadable PDF"
-                    unreadable_names.add(d.doc_name)
-                if meta.mean_ocr_conf is not None:
-                    sig["mean_ocr_conf"] = meta.mean_ocr_conf
-            if d.doc_type == "schedule_a" and facts.appendix_a4_empty and len(facts.structures_existing) == 0:
-                sig["not_verified_reason"] = "Appendix A-IV empty and no structures parsed"
-            signals[str(d.document_id)] = sig
+            did_str = str(d.document_id)
+            meta = pdf_metas.get(did_str)
+            sig: dict[str, Any] = {"fact_count": 0}
+
+            if did_str in doc_processing_errors:
+                sig["processing_failed"] = True
+                sig["error"] = doc_processing_errors[did_str]
+                signals[did_str] = sig
+                continue
+
+            if meta and meta.unreadable:
+                sig["unreadable"] = True
+                sig["error"] = meta.error or "Unreadable PDF"
+                unreadable_names.add(d.doc_name)
+                signals[did_str] = sig
+                continue
+
+            if meta and meta.mean_ocr_conf is not None:
+                sig["mean_ocr_conf"] = meta.mean_ocr_conf
+
+            fact_count = 0
+            if d.doc_type == "schedule_a":
+                fact_count = (
+                    len(facts.structures_existing)
+                    + len(facts.stated_counts)
+                    + (1 if facts.design_extent else 0)
+                    + (1 if facts.existing_extent else 0)
+                )
+                if facts.appendix_a4_empty and fact_count == 0:
+                    sig["not_verified_reason"] = "Appendix A-IV empty and no structures or extents parsed"
+            elif d.doc_type == "schedule_b":
+                fact_count = (
+                    len(facts.structures_design)
+                    + len(facts.clearance_spec)
+                    + sum(len(rt.rows) for rt in facts.road_tables.values())
+                    + len(facts.sharp_curves)
+                    + len(facts.bypasses)
+                    + (1 if facts.design_extent else 0)
+                )
+            elif d.doc_type == "schedule_d":
+                fact_count = sum(
+                    1
+                    for _lbl, ref in facts.standards_citations
+                    if ref is not None and ref.doc_name == d.doc_name
+                )
+            elif d.doc_type == "boq":
+                wb_prefix = f"{d.doc_name}::"
+                wb_sheets = [k.split("::", 1)[1].strip() for k in sheets if k.startswith(wb_prefix)]
+                recap_hits = 0
+                if boq_payload.recap_sheet and boq_payload.recap_sheet in wb_sheets:
+                    recap_hits += len(boq_payload.sub_estimates)
+                    for val in (
+                        boq_payload.stated_total_civil,
+                        boq_payload.labour_cess,
+                        boq_payload.utility_shifting,
+                        boq_payload.total_a,
+                        boq_payload.gst,
+                    ):
+                        if val is not None:
+                            recap_hits += 1
+                line_hits = sum(1 for item in boq_payload.line_items if item.get("sheet") in wb_sheets)
+                tcs_hits = len(facts.tcs_entries) if tcs_sheet_present_in_workbook.get(d.doc_name) else 0
+                fact_count = recap_hits + line_hits + tcs_hits
+            elif d.doc_type == "tcs_schedule":
+                if d.doc_name.lower().endswith((".xlsx", ".xlsm")) and tcs_sheet_present_in_workbook.get(d.doc_name):
+                    fact_count = len(facts.tcs_entries)
+                else:
+                    fact_count = int(pdf_table_counts.get(did_str, 0))
+                    if fact_count == 0:
+                        sig["not_verified_reason"] = "TCS Schedule PDF readable, but 0 structured TCS tables extracted"
+            elif d.doc_type == "alignment":
+                wb_prefix = f"{d.doc_name}::"
+                align_sheets = {k.split("::", 1)[1].strip() for k in sheets if k.startswith(wb_prefix)}
+                h_hits = sum(1 for row in align_data.get("curves", []) if row.get("sheet") in align_sheets)
+                v_hits = len(align_data.get("vcurves", [])) if any("vcr" in s.lower() for s in align_sheets) else 0
+                k_hits = len(align_data.get("k_values", {})) if any("k values" in s.lower() for s in align_sheets) else 0
+                fact_count = h_hits + v_hits + k_hits
+            elif d.doc_type == "main_report":
+                cost_ref = report_data.get("report_cost_ref")
+                cost_hit = 1 if (cost_ref and cost_ref.get("doc_name") == d.doc_name) else 0
+                contam_hits = sum(1 for h in report_data.get("contamination_hits", []) if h.get("source") == d.doc_name)
+                fact_count = cost_hit + contam_hits
+                if fact_count == 0:
+                    sig["not_verified_reason"] = "Main Report readable, but 0 structured cost summaries or verified facts extracted"
+            elif d.doc_type == "dxf":
+                dr = dxf_by_name.get(d.doc_name) or {}
+                fact_count = len(dr.get("detected_chainages_m") or []) + len(dr.get("detected_structure_pins") or [])
+                if fact_count == 0:
+                    sig["not_verified_reason"] = "DXF readable, but 0 chainage or structure annotations extracted"
+            elif d.doc_type == "kmz":
+                pts = kmz_stats_by_doc.get(did_str, 0)
+                fact_count = pts
+                sig["not_verified_reason"] = (
+                    f"KMZ alignment telemetry parsed ({pts} coordinate points) for corridor viewer; not rule-verified against schedules"
+                )
+            elif d.doc_type in ("traffic_report", "pavement_report"):
+                fact_count = chapter_count_by_doc.get(d.doc_name, 0)
+                if fact_count == 0:
+                    if d.doc_name in chapter_unparsed_docs:
+                        sig["not_verified_reason"] = (
+                            f"{d.doc_type} PDF readable, but extractable chapter parameters (length/lane/MSA/CBR) were absent or scanned"
+                        )
+                    else:
+                        sig["not_verified_reason"] = (
+                            f"{d.doc_type} readable, but 0 structured chapter parameters extracted"
+                        )
+            elif d.doc_type in ("plan_profile", "road_furniture", "tcs_drawing"):
+                pr = pdf_draw_by_name.get(d.doc_name) or {}
+                callouts_cnt = len(pr.get("callouts") or []) + len(pr.get("detected_chainages_m") or [])
+                if pr.get("large_drawing_lazy"):
+                    fact_count = 0
+                    sig["not_verified_reason"] = (
+                        f"Large drawing PDF ({pr.get('page_count', 0)} pages > threshold); flagged for manual/targeted verification"
+                    )
+                else:
+                    fact_count = callouts_cnt
+                    if fact_count == 0:
+                        sig["not_verified_reason"] = (
+                            f"{d.doc_type} PDF readable, but 0 vector structure callouts or chainages extracted (likely raster/image drawing)"
+                        )
+            elif d.doc_type == "patsc_ppt":
+                slides_cnt = pptx_stats_by_doc.get(did_str, 0)
+                fact_count = 0
+                sig["not_verified_reason"] = f"PPTX readable ({slides_cnt} slides scanned for text tokens), no structured domain tables"
+            else:
+                fact_count = 0
+                sig["not_verified_reason"] = (
+                    f"Document readable, but no automated domain extractor is implemented for '{d.doc_type}'"
+                )
+
+            sig["fact_count"] = fact_count
+            signals[did_str] = sig
 
         await _set_stage(55, "completeness_and_linking")
         from ..linker.structure_linker import link_structures
@@ -346,6 +498,7 @@ async def execute_audit_pipeline(
         curve_doc_name = next((d.doc_name for d in auth_docs if d.doc_type == "alignment"), "Curve Reports.xlsx")
 
         candidates = []
+        rule_outcomes_map: dict[str, dict[str, Any]] = {}
         candidates.extend(run_engine_a(
             facts,
             prelink_duplicates=link_res.prelink_duplicates,
@@ -356,17 +509,25 @@ async def execute_audit_pipeline(
             report_cost_ref=report_data["report_cost_ref"],
             contamination_hits=report_data["contamination_hits"],
             dxf_results=dxf_results,
+            pdf_drawing_results=pdf_drawing_results,
+            chapter_facts=chapter_facts,
+            expected_lane_upgrade=proj.lane_upgrade,
+            outcomes_out=rule_outcomes_map,
         ))
         candidates.extend(run_engine_b(
             facts,
             boq_payload,
             cost_doc_name=boq_doc_name,
             formula_errors=formula_errors,
+            has_workbooks=bool(sheets),
+            outcomes_out=rule_outcomes_map,
         ))
         candidates.extend(run_engine_c(
             facts,
             curve_rows=align_data["curves"] if align_data["curves"] else None,
             curve_doc_name=curve_doc_name,
+            lane_upgrade=proj.lane_upgrade,
+            outcomes_out=rule_outcomes_map,
         ))
 
         verifier = EvidenceVerifier(
@@ -378,6 +539,8 @@ async def execute_audit_pipeline(
         verified_items = []
         for cand in candidates:
             v_status, v_evs = verifier.verify(cand.evidence)
+            if getattr(cand, "force_manual_verification", False) and v_status == "Evidence verified":
+                v_status = "Needs manual verification"
             verified_items.append((cand, v_status, [e.model_dump(mode="json") for e in v_evs]))
 
         async with get_scoped_db(maker, project_id=project_id, user_id=actor_id) as db:
@@ -454,6 +617,7 @@ async def execute_audit_pipeline(
                 "structures_linked": len(link_res.structures),
                 "uncertain_matches": len(link_res.uncertain_matches),
                 "findings_total": len(emitted),
+                "rule_outcomes": rule_outcomes_map,
                 "corridor": corridor_meta,
                 "overview": overview_meta,
                 "findings_snapshot": findings_snapshot,

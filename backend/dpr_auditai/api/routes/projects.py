@@ -14,6 +14,7 @@ from ...config import Settings
 from ...core.schemas import CompletenessCheckRead, ProjectCreate, ProjectRead
 from ...db.models import AuditLog, AuditRun, CompletenessCheck, Document, Finding, Project, ProjectMembership, Structure
 from ...engines.rule_catalog import RULE_CATALOG
+from ...registry.completeness import evaluate_completeness
 from ...registry.document_registry import stage_and_register_upload
 from ...security import UserContext, VaultService, record_audit_event, require_role
 from ..deps import get_app_settings, get_current_user, get_db, get_project_scope, get_session_maker, get_vault
@@ -222,15 +223,43 @@ async def get_completeness(
     latest_run = (
         await db.execute(select(AuditRun).where(AuditRun.project_id == proj.project_id).order_by(desc(AuditRun.started_at)).limit(1))
     ).scalar_one_or_none()
-    if latest_run is None:
-        return []
+    docs_all = list((await db.execute(select(Document).where(Document.project_id == proj.project_id))).scalars().all())
+    if latest_run is None or latest_run.status != "completed":
+        return await evaluate_completeness(
+            None,
+            proj,
+            docs_all,
+            latest_run.run_id if latest_run else uuid.uuid4(),
+            {},
+            persist=False,
+            default_unprocessed=True,
+        )
     res = await db.execute(
         select(CompletenessCheck).where(
             CompletenessCheck.project_id == proj.project_id,
             CompletenessCheck.audit_run_id == latest_run.run_id,
         )
     )
-    return list(res.scalars().all())
+    checks = list(res.scalars().all())
+    # If newer documents were uploaded after the latest completed run, surface them as unprocessed
+    docs_by_id = {d.document_id: d for d in docs_all}
+    newer_docs = [d for d in docs_all if latest_run.started_at and d.created_at and d.created_at > latest_run.started_at]
+    if newer_docs:
+        from ...registry.completeness import template_for_project
+        tmpl_by_key = {item.key: item for item in template_for_project(proj.project_type, proj.lane_upgrade)}
+        for chk in checks:
+            tmpl = tmpl_by_key.get(chk.required_item_key)
+            if not tmpl:
+                continue
+            newer_match = next((d for d in newer_docs if d.doc_type in tmpl.doc_types), None)
+            if newer_match is not None:
+                chk.state = "Uploaded but not processed"
+                chk.matched_document_id = newer_match.document_id
+                chk.reason = f"Newer upload {newer_match.doc_name} ({newer_match.revision_number}) awaits re-audit"
+            elif chk.matched_document_id and chk.matched_document_id not in docs_by_id:
+                chk.state = "Missing"
+                chk.matched_document_id = None
+    return checks
 
 
 @router.get("/{pid}/audit-logs")
@@ -389,13 +418,51 @@ async def get_project_dashboard(
         sev_counts[f.severity] = sev_counts.get(f.severity, 0) + 1
         by_rule.setdefault(f.rule_id, []).append(f)
 
+    stored_outcomes: dict[str, dict] = dict(metrics.get("rule_outcomes") or {})
+    run_completed = latest_run is not None and latest_run.status == "completed"
+
     rule_outcomes: list[dict] = []
     checks_passed = 0
+    checks_failed = 0
+    checks_not_verifiable = 0
+    checks_not_run = 0
     for r in RULE_CATALOG:
         matched = by_rule.get(r.rule_id, [])
-        passed = len(matched) == 0
-        if passed:
+        stored = stored_outcomes.get(r.rule_id)
+        if not run_completed:
+            rule_status = "NOT RUN"
+            reason = "Audit has not completed yet"
+            checked_count = 0
+        elif matched:
+            rule_status = "FAIL"
+            reason = None
+            checked_count = int((stored or {}).get("checked") or len(matched))
+        elif stored is not None:
+            raw_status = str(stored.get("status") or "NOT RUN")
+            if raw_status == "PASS":
+                rule_status = "PASS"
+                reason = None
+            elif raw_status == "NOT VERIFIABLE":
+                rule_status = "NOT VERIFIABLE"
+                reason = str(stored.get("reason") or "Required engineering inputs unavailable")
+            else:
+                rule_status = "NOT RUN"
+                reason = str(stored.get("reason") or "Rule did not execute")
+            checked_count = int(stored.get("checked") or 0)
+        else:
+            rule_status = "NOT RUN"
+            reason = "Rule execution outcome not recorded for this run"
+            checked_count = 0
+
+        if rule_status == "PASS":
             checks_passed += 1
+        elif rule_status == "FAIL":
+            checks_failed += 1
+        elif rule_status == "NOT VERIFIABLE":
+            checks_not_verifiable += 1
+        else:
+            checks_not_run += 1
+
         rule_outcomes.append(
             {
                 "rule_id": r.rule_id,
@@ -405,7 +472,10 @@ async def get_project_dashboard(
                 "standard": r.irc_morth_document,
                 "clause": r.exact_clause,
                 "severity": r.severity,
-                "passed": passed,
+                "status": rule_status,
+                "passed": rule_status == "PASS",
+                "reason": reason,
+                "checked_count": checked_count,
                 "observations_count": len(matched),
                 "finding_ids": [str(m.finding_id) for m in matched],
             }
@@ -433,7 +503,11 @@ async def get_project_dashboard(
         "documents_count": len(docs),
         "pages_indexed": int(pages_indexed),
         "checks_run": len(RULE_CATALOG),
-        "checks_passed": checks_passed if latest_run else 0,
+        "checks_executed": checks_passed + checks_failed,
+        "checks_passed": checks_passed,
+        "checks_failed": checks_failed,
+        "checks_not_verifiable": checks_not_verifiable,
+        "checks_not_run": checks_not_run,
         "observations_count": len(findings),
         "severity_counts": sev_counts,
         "completeness_summary": comp_counts,

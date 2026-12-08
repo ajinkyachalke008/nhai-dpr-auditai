@@ -37,6 +37,7 @@ import {
   overrideAuthority,
   resolveDisambiguation,
   transitionFinding,
+  updateFindingObservation,
 } from "@/lib/api-client";
 import type {
   AuditLogItem,
@@ -137,8 +138,12 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
     () => (dash?.rule_outcomes ?? []).filter((r) => r.legacy_rule_id !== null),
     [dash]
   );
+  const coreExecutedCount = useMemo(
+    () => coreOutcomes.filter((r) => r.status === "PASS" || r.status === "FAIL").length,
+    [coreOutcomes]
+  );
   const corePassedCount = useMemo(
-    () => coreOutcomes.filter((r) => r.passed).length,
+    () => coreOutcomes.filter((r) => r.status === "PASS").length,
     [coreOutcomes]
   );
 
@@ -209,6 +214,22 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
 
   async function handleTransition(findingId: string, toStatus: string, rationale: string) {
     const updated = await transitionFinding(activeProjectId, findingId, { to_status: toStatus, rationale });
+    setFindings((prev) => prev.map((f) => (f.finding_id === updated.finding_id ? updated : f)));
+    void getExportSeal(activeProjectId).then(setSeal);
+    void listAuditLogs(activeProjectId).then(setLogs);
+  }
+
+  async function handleEditObservation(
+    findingId: string,
+    payload: {
+      title?: string;
+      finding_text?: string;
+      severity?: string;
+      suggested_action?: string;
+      rationale: string;
+    }
+  ) {
+    const updated = await updateFindingObservation(activeProjectId, findingId, payload);
     setFindings((prev) => prev.map((f) => (f.finding_id === updated.finding_id ? updated : f)));
     void getExportSeal(activeProjectId).then(setSeal);
     void listAuditLogs(activeProjectId).then(setLogs);
@@ -322,10 +343,10 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             <IconSliders className="h-3.5 w-3.5 text-[#142D4F] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#142D4F]">
-            <AnimatedNumber value={coreOutcomes.length || 19} />
+            <AnimatedNumber value={dash?.checks_executed ?? coreExecutedCount} />
           </div>
           <div className="text-[11px] text-[#64748B]">
-            Core ({dash?.checks_run ?? 24} incl. X-Doc)
+            of {dash?.checks_run ?? 25} ({dash?.checks_not_verifiable ?? 0} N/V)
           </div>
         </button>
 
@@ -340,10 +361,10 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             <IconCheckCircle className="h-3.5 w-3.5 text-[#16835D] transition-transform duration-150 group-hover:scale-110" />
           </div>
           <div className="mt-1.5 text-2xl font-bold text-[#16835D]">
-            <AnimatedNumber value={corePassedCount} />
+            <AnimatedNumber value={dash?.checks_passed ?? corePassedCount} />
           </div>
           <div className="text-[11px] text-[#64748B]">
-            of {coreOutcomes.length || 19} core ({dash?.checks_passed ?? 0}/{dash?.checks_run ?? 24} total)
+            {dash?.checks_failed ?? 0} failed · {corePassedCount}/{coreExecutedCount || 0} core exec
           </div>
         </button>
 
@@ -487,15 +508,23 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
           <div className="mt-3 space-y-3 text-xs">
             <div>
               <div className="flex justify-between text-[#64748B]">
-                <span>Rule Checks Passed (Core 19)</span>
+                <span>Rule Checks Passed (Executed)</span>
                 <span className="font-semibold text-[#172B45]">
-                  {corePassedCount} / {coreOutcomes.length || 19}
+                  {dash?.checks_passed ?? corePassedCount} / {dash?.checks_executed ?? coreExecutedCount}
                 </span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full bg-[#16835D] transition-[width] duration-300"
-                  style={{ width: `${(corePassedCount / Math.max(1, coreOutcomes.length || 19)) * 100}%` }}
+                  style={{
+                    width: `${
+                      (dash?.checks_executed ?? coreExecutedCount) > 0
+                        ? ((dash?.checks_passed ?? corePassedCount) /
+                            Math.max(1, dash?.checks_executed ?? coreExecutedCount)) *
+                          100
+                        : 0
+                    }%`,
+                  }}
                 />
               </div>
             </div>
@@ -780,14 +809,31 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
                         {r.standard} ({r.clause})
                       </td>
                       <td className="py-2">
-                        {r.passed ? (
+                        {r.status === "PASS" ? (
                           <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-[#16835D]">
-                            pass
+                            PASS
+                          </span>
+                        ) : r.status === "FAIL" ? (
+                          <span className="rounded bg-rose-100 px-2 py-0.5 font-semibold text-[#B91C1C]">
+                            FAIL ({r.observations_count} finding{r.observations_count === 1 ? "" : "s"})
+                          </span>
+                        ) : r.status === "NOT VERIFIABLE" ? (
+                          <span
+                            title={r.reason ?? "Required inputs unavailable"}
+                            className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-[#B45309]"
+                          >
+                            NOT VERIFIABLE
                           </span>
                         ) : (
-                          <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-[#B45309]">
-                            {r.observations_count} finding(s)
+                          <span
+                            title={r.reason ?? "Rule not executed"}
+                            className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-[#64748B]"
+                          >
+                            NOT RUN
                           </span>
+                        )}
+                        {r.reason && (r.status === "NOT VERIFIABLE" || r.status === "NOT RUN") && (
+                          <div className="mt-0.5 text-[11px] text-[#64748B]">{r.reason}</div>
                         )}
                       </td>
                     </tr>
@@ -946,9 +992,11 @@ export function UnifiedAuditConsole({ activeProjectId }: UnifiedAuditConsoleProp
             {activeFinding && (
               <>
                 <FindingStatusPanel
+                  key={activeFinding.finding_id}
                   finding={activeFinding}
                   userRole={dash?.effective_role ?? "auditor"}
                   onTransition={handleTransition}
+                  onEditObservation={handleEditObservation}
                 />
                 <EvidenceInspectorPdfJs
                   projectId={activeProjectId}

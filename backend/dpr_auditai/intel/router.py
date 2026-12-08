@@ -146,8 +146,8 @@ def extract_pdf_document(
                 ocr_confs.append(0.0)
 
         blocks = []
-        if kind == "text":
-            for b in page.get_text("blocks"):
+        if kind in ("text", "drawing"):
+            for b in page.get_text("blocks")[:200]:
                 blocks.append({
                     "bbox": [round(b[0], 1), round(b[1], 1), round(b[2], 1), round(b[3], 1)],
                     "text": " ".join((b[4] or "").split()),
@@ -397,29 +397,43 @@ class IntelRouter:
     ) -> dict[str, Any]:
         pdf_docs: list[Document] = []
         pdf_metas: dict[str, PdfExtractionMeta] = {}
+        pdf_table_counts: dict[str, int] = {}
         sheets: dict[str, list[list[Any]]] = {}
         formula_errors: list[dict[str, Any]] = []
         dxf_results: list[dict[str, Any]] = []
+        doc_errors: dict[str, str] = {}
 
         for did, fname, blob in docs_payload:
             low = fname.lower()
             if low.endswith(".pdf"):
-                doc, meta = extract_pdf_document(fname, blob, doc_id=did, ocr_fn=ocr_fn)
-                pdf_docs.append(doc)
-                pdf_metas[did] = meta
+                try:
+                    doc, meta = extract_pdf_document(fname, blob, doc_id=did, ocr_fn=ocr_fn)
+                    pdf_docs.append(doc)
+                    pdf_metas[did] = meta
+                    pdf_table_counts[did] = sum(len(pg.tables) for pg in doc.pages.values())
+                except Exception as exc:
+                    doc_errors[did] = f"PDF processing failed: {type(exc).__name__}: {exc}"
             elif low.endswith((".xlsx", ".xlsm")):
-                scan = read_xlsx_bounded(fname, blob)
-                sheets.update(scan.sheets)
-                formula_errors.extend(scan.formula_errors)
+                try:
+                    scan = read_xlsx_bounded(fname, blob)
+                    sheets.update(scan.sheets)
+                    formula_errors.extend(scan.formula_errors)
+                except Exception as exc:
+                    doc_errors[did] = f"Workbook processing failed: {type(exc).__name__}: {exc}"
             elif low.endswith(".dxf"):
-                dxf_res = extract_dxf_conditional(fname, blob)
-                if dxf_res is not None:
-                    dxf_results.append(dxf_res)
+                try:
+                    dxf_res = extract_dxf_conditional(fname, blob)
+                    if dxf_res is not None:
+                        dxf_results.append(dxf_res)
+                except Exception as exc:
+                    doc_errors[did] = f"DXF processing failed: {type(exc).__name__}: {exc}"
 
         return {
             "document_set": DocumentSet(root="vault://", docs=pdf_docs),
             "pdf_metas": pdf_metas,
+            "pdf_table_counts": pdf_table_counts,
             "sheets": sheets,
             "formula_errors": formula_errors,
             "dxf_results": dxf_results,
+            "doc_errors": doc_errors,
         }

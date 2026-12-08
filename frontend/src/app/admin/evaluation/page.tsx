@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { NhaiComplianceSection } from "@/components/NhaiComplianceSection";
 import { AnimatedNumber } from "@/components/ui/MotionPrimitives";
 import { DprErrorBanner, DprLoadingState } from "@/components/ui/StateViews";
 import { getEvaluation } from "@/lib/api-client";
@@ -69,6 +70,8 @@ export default function EvaluationPage() {
           detail="Fetching TEST-001..TEST-005 metrics and defect-injection harness results"
         />
       )}
+
+      {data?.nhai_compliance && <NhaiComplianceSection audit={data.nhai_compliance} />}
 
       {gt?.verified_end_to_end && (
         <div className="dpr-enter grid grid-cols-2 gap-4 sm:grid-cols-5">

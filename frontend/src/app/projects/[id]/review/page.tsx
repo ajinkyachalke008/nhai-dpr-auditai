@@ -11,6 +11,7 @@ import {
   listDocuments,
   listFindings,
   transitionFinding,
+  updateFindingObservation,
 } from "@/lib/api-client";
 import type { DocumentItem, FindingItem, ProjectSummary } from "@/lib/types";
 
@@ -49,6 +50,20 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
 
   async function handleTransition(findingId: string, toStatus: string, rationale: string) {
     const updated = await transitionFinding(id, findingId, { to_status: toStatus, rationale });
+    setFindings((prev) => prev.map((f) => (f.finding_id === updated.finding_id ? updated : f)));
+  }
+
+  async function handleEditObservation(
+    findingId: string,
+    payload: {
+      title?: string;
+      finding_text?: string;
+      severity?: string;
+      suggested_action?: string;
+      rationale: string;
+    }
+  ) {
+    const updated = await updateFindingObservation(id, findingId, payload);
     setFindings((prev) => prev.map((f) => (f.finding_id === updated.finding_id ? updated : f)));
   }
 
@@ -128,6 +143,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                 finding={activeFinding}
                 userRole={summary?.effective_role ?? "auditor"}
                 onTransition={handleTransition}
+                onEditObservation={handleEditObservation}
               />
               <EvidenceInspectorPdfJs
                 projectId={id}

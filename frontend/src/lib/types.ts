@@ -5,6 +5,7 @@ export type FindingStatus =
   | "Evidence verified"
   | "Needs manual verification"
   | "Not verifiable"
+  | "Clarification requested"
   | "Accepted"
   | "Rejected"
   | "superseded"
@@ -15,7 +16,15 @@ export type BoqClassification =
   | "Potential duplicate"
   | "Unit/quantity mismatch";
 
-export type CompletenessState = "Found" | "Not verified" | "Missing" | "Unreadable";
+export type CompletenessState =
+  | "Missing"
+  | "Uploaded but not processed"
+  | "Found and successfully processed"
+  | "Present but not verified"
+  | "Unreadable"
+  | "Processing failed";
+
+export type RuleExecutionStatus = "PASS" | "FAIL" | "NOT VERIFIABLE" | "NOT RUN";
 
 export interface AuthUser {
   user_id: string;
@@ -173,6 +182,7 @@ export interface AuditLogItem {
 export interface EvaluationResponse {
   ground_truth: Record<string, unknown>;
   synthetic_harness_isolated: Record<string, unknown> | null;
+  nhai_compliance?: NhaiComplianceAudit | null;
 }
 
 export interface CorridorStructurePoint {
@@ -310,6 +320,28 @@ export interface DxfDrawingData {
   detected_structure_pins: DxfAnnotationPin[];
 }
 
+export interface XlsxInspectRow {
+  row_num: number;
+  cells: string[];
+  is_header?: boolean;
+}
+
+export interface EvidenceInspectPayload {
+  kind: "xlsx" | "dxf" | "pdf" | "other";
+  document_id: string;
+  document_name: string;
+  sheet_name?: string;
+  available_sheets?: string[];
+  target_row?: number | null;
+  target_chainage_m?: number | null;
+  target_ref?: string | null;
+  target_value?: string | null;
+  rows?: XlsxInspectRow[];
+  drawing?: DxfDrawingData | null;
+  page?: number | null;
+  quote?: string | null;
+}
+
 export interface CorridorData {
   project_id: string;
   project_code: string;
@@ -367,7 +399,10 @@ export interface RuleOutcome {
   standard: string;
   clause: string;
   severity: string;
+  status: RuleExecutionStatus;
   passed: boolean;
+  reason?: string | null;
+  checked_count?: number;
   observations_count: number;
   finding_ids: string[];
 }
@@ -384,7 +419,11 @@ export interface ProjectDashboard {
   documents_count: number;
   pages_indexed: number;
   checks_run: number;
+  checks_executed: number;
   checks_passed: number;
+  checks_failed: number;
+  checks_not_verifiable: number;
+  checks_not_run: number;
   observations_count: number;
   severity_counts: Record<string, number>;
   completeness_summary: Record<string, number>;
@@ -475,4 +514,80 @@ export interface AuditDiffResponse {
     tcs_segments_delta?: number | null;
     dxf_entities_delta?: number | null;
   };
+}
+
+export interface NhaiComplianceSubRequirement {
+  name: string;
+  status: string;
+  detail: string;
+}
+
+export interface NhaiComplianceRequirement {
+  id: string;
+  title: string;
+  official_requirement: string;
+  primary_status: "YES" | "NO";
+  display_status: string;
+  implementation_description: string;
+  sub_requirements: NhaiComplianceSubRequirement[];
+  supported_formats?: string[];
+  unsupported_formats?: string[];
+  source_references: string[];
+  test_evidence: string[];
+  last_verification_date: string;
+  known_limitations: string[];
+  missing_functionality: string[];
+}
+
+export interface NhaiComplianceCharacteristic {
+  id: string;
+  title: string;
+  primary_status: "YES" | "NO";
+  display_status: string;
+  summary: string;
+  source_references: string[];
+  test_evidence: string[];
+  known_limitations: string[];
+  missing_functionality: string[];
+}
+
+export interface NhaiComplianceDemoRequirement {
+  id: string;
+  title: string;
+  primary_status: "YES" | "NO";
+  display_status: string;
+  summary: string;
+  verified_capabilities: string[];
+  limitations: string[];
+}
+
+export interface NhaiComplianceAudit {
+  audit_title: string;
+  team: string;
+  verification_date: string;
+  disclaimer: string;
+  summary: {
+    total_requirements: number;
+    yes_count: number;
+    no_count: number;
+    partially_implemented_count: number;
+    not_verified_count: number;
+    characteristics_yes_count: number;
+    characteristics_total: number;
+    demo_yes_count: number;
+    demo_total: number;
+  };
+  requirements: NhaiComplianceRequirement[];
+  characteristics: NhaiComplianceCharacteristic[];
+  demo_requirements: NhaiComplianceDemoRequirement[];
+  recommended_fixes: Array<{
+    priority: string;
+    item: string;
+    detail: string;
+  }>;
+  verified_test_runs: Array<{
+    suite: string;
+    command: string;
+    result: string;
+  }>;
 }

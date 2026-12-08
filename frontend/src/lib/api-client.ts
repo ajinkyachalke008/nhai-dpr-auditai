@@ -8,6 +8,7 @@ import type {
   CorridorData,
   DocumentItem,
   EvaluationResponse,
+  EvidenceInspectPayload,
   FindingItem,
   ProjectDashboard,
   ProjectItem,
@@ -217,12 +218,41 @@ export async function transitionFinding(
   });
 }
 
+export async function updateFindingObservation(
+  pid: string,
+  fid: string,
+  payload: {
+    title?: string;
+    finding_text?: string;
+    severity?: string;
+    suggested_action?: string;
+    rationale: string;
+  }
+): Promise<FindingItem> {
+  return apiFetch<FindingItem>(`/projects/${pid}/findings/${fid}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function inspectEvidence(
+  pid: string,
+  fid: string,
+  idx: number
+): Promise<EvidenceInspectPayload> {
+  return apiFetch<EvidenceInspectPayload>(`/projects/${pid}/evidence/${fid}/inspect?idx=${idx}`);
+}
+
 export async function listAuditLogs(pid: string): Promise<AuditLogItem[]> {
   return apiFetch<AuditLogItem[]>(`/projects/${pid}/audit-logs`);
 }
 
 export async function getEvaluation(): Promise<EvaluationResponse> {
   return apiFetch<EvaluationResponse>("/evaluation");
+}
+
+export function complianceReportUrl(fmt: "md" | "json"): string {
+  return `${API_BASE}/evaluation/compliance-report?fmt=${fmt}`;
 }
 
 export function documentFileUrl(pid: string, did: string): string {

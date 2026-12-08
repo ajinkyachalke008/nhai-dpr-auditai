@@ -12,11 +12,23 @@ interface CompletenessMatrixProps {
 }
 
 const STATE_BADGE: Record<CompletenessCheckItem["state"], string> = {
-  Found: "bg-emerald-50 text-[#16835D] border-[#16835D]/30",
-  "Not verified": "bg-amber-50 text-[#B45309] border-[#D97706]/30",
+  "Found and successfully processed": "bg-emerald-50 text-[#16835D] border-[#16835D]/30",
+  "Present but not verified": "bg-amber-50 text-[#B45309] border-[#D97706]/30",
+  "Uploaded but not processed": "bg-blue-50 text-[#2864A6] border-[#2864A6]/30",
   Missing: "bg-rose-50 text-[#DC3545] border-[#DC3545]/30",
   Unreadable: "bg-red-100 text-red-900 border-red-400",
+  "Processing failed": "bg-red-100 text-red-900 border-red-500",
 };
+
+const FILTER_STATES: ReadonlyArray<"ALL" | CompletenessCheckItem["state"]> = [
+  "ALL",
+  "Found and successfully processed",
+  "Present but not verified",
+  "Uploaded but not processed",
+  "Missing",
+  "Unreadable",
+  "Processing failed",
+];
 
 export function CompletenessMatrix({
   checks,
@@ -34,7 +46,7 @@ export function CompletenessMatrix({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#142D4F]">Document Completeness Matrix</h2>
           <div className="flex flex-wrap gap-1.5 text-xs">
-            {(["ALL", "Found", "Not verified", "Missing", "Unreadable"] as const).map((st) => {
+            {FILTER_STATES.map((st) => {
               const cnt = st === "ALL" ? checks.length : checks.filter((c) => c.state === st).length;
               return (
                 <button

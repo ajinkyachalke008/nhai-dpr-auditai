@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from typing import Any, Optional
 
 from ..core.nirikshak_bridge import ensure_nirikshak_on_path
 from ..core.spatial import parse_chainage
@@ -10,6 +11,35 @@ from ..core.spatial import parse_chainage
 ensure_nirikshak_on_path()
 from nirikshak.extract import tables as T  # noqa: E402
 from nirikshak.extract.bundle import Curve, VerticalCurve, _cell, _sheet_header  # noqa: E402
+
+
+def _parse_length_metres(raw: Any) -> tuple[Optional[float], bool]:
+    """Parse a length/radius cell and validate its unit (m or km). Returns (metres, unit_ok)."""
+    if raw is None or str(raw).strip() == "":
+        return None, False
+    s = " ".join(str(raw).split()).lower()
+    # Reject explicit non-SI units such as ft/yd/mi
+    if re.search(r"\b(ft|feet|yd|mile|mi)\b", s):
+        return None, False
+    val = T.numeric_with_unit(raw)
+    if val is None or val <= 0:
+        return None, False
+    if re.search(r"\bkm\b", s) and not re.search(r"km/h", s):
+        return round(val * 1000.0, 3), True
+    return val, True
+
+
+def _parse_speed_kmh(raw: Any) -> tuple[Optional[float], bool]:
+    """Parse a design speed cell and validate km/h units."""
+    if raw is None or str(raw).strip() == "":
+        return None, False
+    s = " ".join(str(raw).split()).lower()
+    if re.search(r"\b(mph|m/s|knots?)\b", s):
+        return None, False
+    val = T.numeric_with_unit(raw)
+    if val is None or val <= 0 or val > 200:
+        return None, False
+    return val, True
 
 
 def extract_alignment_curves(sheets: dict[str, Any]) -> dict[str, Any]:
@@ -28,10 +58,14 @@ def extract_alignment_curves(sheets: dict[str, Any]) -> dict[str, Any]:
                 ctype = str(_cell(row, idx, "type") or "").strip()
                 if ctype.lower() not in ("curve", "spiral-curve-spiral"):
                     continue
-                radius = T.numeric_with_unit(_cell(row, idx, "radius"))
-                if radius is None:
-                    continue
-                minr = T.numeric_with_unit(_cell(row, idx, "minimum radius"))
+                raw_radius = _cell(row, idx, "radius")
+                radius, radius_unit_ok = _parse_length_metres(raw_radius)
+                if radius is None and not radius_unit_ok:
+                    raw_val = T.numeric_with_unit(raw_radius)
+                    if raw_val is None:
+                        continue
+                minr, _minr_ok = _parse_length_metres(_cell(row, idx, "minimum radius"))
+                speed_val, speed_unit_ok = _parse_speed_kmh(_cell(row, idx, "design speed"))
                 start_ch = parse_chainage(str(_cell(row, idx, "start", "from", "chainage") or ""))
                 end_ch = parse_chainage(str(_cell(row, idx, "end", "to") or ""))
                 curve_obj = Curve(
@@ -41,7 +75,7 @@ def extract_alignment_curves(sheets: dict[str, Any]) -> dict[str, Any]:
                     min_radius_m=minr,
                     code_table=str(_cell(row, idx, "minimum radius table") or ""),
                     length_m=T.numeric_with_unit(_cell(row, idx, "length")),
-                    speed_kmh=T.numeric_with_unit(_cell(row, idx, "design speed")),
+                    speed_kmh=speed_val,
                 )
                 curves.append({
                     "curve": curve_obj,
@@ -49,6 +83,7 @@ def extract_alignment_curves(sheets: dict[str, Any]) -> dict[str, Any]:
                     "sheet": hkey.split("::")[-1].strip(),
                     "start_m": start_ch,
                     "end_m": end_ch,
+                    "unit_valid": radius_unit_ok and speed_unit_ok,
                 })
 
     kkey = next((k for k in sheets if "k values" in k.split("::")[-1].strip().lower()), None)

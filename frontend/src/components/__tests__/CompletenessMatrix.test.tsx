@@ -9,9 +9,9 @@ const sampleChecks: CompletenessCheckItem[] = [
     required_item_key: "schedule_a",
     display_name: "Schedule-A",
     is_conditional: false,
-    state: "Found",
+    state: "Found and successfully processed",
     matched_document_id: "d1",
-    reason: "Authoritative R4 indexed",
+    reason: "Authoritative R4 processed with 5 extracted fact(s)",
     checked_at: "2026-12-05T00:00:00Z",
   },
   {
@@ -22,6 +22,26 @@ const sampleChecks: CompletenessCheckItem[] = [
     state: "Missing",
     matched_document_id: null,
     reason: "No document uploaded",
+    checked_at: "2026-12-05T00:00:00Z",
+  },
+  {
+    check_id: "c3",
+    required_item_key: "traffic_report",
+    display_name: "Traffic Survey Report",
+    is_conditional: true,
+    state: "Present but not verified",
+    matched_document_id: "d2",
+    reason: "Document readable, but 0 verified domain facts were extracted",
+    checked_at: "2026-12-05T00:00:00Z",
+  },
+  {
+    check_id: "c4",
+    required_item_key: "boq",
+    display_name: "Cost Estimate / BOQ Workbook",
+    is_conditional: false,
+    state: "Processing failed",
+    matched_document_id: "d3",
+    reason: "Workbook processing failed",
     checked_at: "2026-12-05T00:00:00Z",
   },
 ];
@@ -78,7 +98,9 @@ describe("CompletenessMatrix", () => {
         onOverrideAuthority={onOverride}
       />
     );
-    expect(screen.getByText("Found")).toBeInTheDocument();
+    expect(screen.getByText("Found and successfully processed")).toBeInTheDocument();
+    expect(screen.getByText("Present but not verified")).toBeInTheDocument();
+    expect(screen.getByText("Processing failed")).toBeInTheDocument();
     expect(screen.getByText("Missing")).toBeInTheDocument();
     expect(screen.queryByText("Make Authoritative")).not.toBeInTheDocument();
 

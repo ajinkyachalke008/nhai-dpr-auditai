@@ -16,6 +16,17 @@ VerificationMode = Literal[
     "cross_doc_comparison",
 ]
 
+RuleStatusLiteral = Literal["PASS", "FAIL", "NOT VERIFIABLE", "NOT RUN"]
+
+CompletenessStateLiteral = Literal[
+    "Missing",
+    "Uploaded but not processed",
+    "Found and successfully processed",
+    "Present but not verified",
+    "Unreadable",
+    "Processing failed",
+]
+
 FindingStatusLiteral = Literal[
     "Potential discrepancy",
     "Evidence verified",
@@ -124,7 +135,7 @@ class CompletenessCheckRead(BaseModel):
     required_item_key: str
     display_name: str
     is_conditional: bool
-    state: Literal["Found", "Not verified", "Missing", "Unreadable"]
+    state: CompletenessStateLiteral
     matched_document_id: Optional[uuid.UUID] = None
     reason: str
     checked_at: datetime
@@ -173,10 +184,19 @@ class FindingTransitionRequest(BaseModel):
         "Needs manual verification",
         "Evidence verified",
         "Not verifiable",
+        "Clarification requested",
         "Accepted",
         "Rejected",
     ]
     rationale: Optional[str] = None
+
+
+class FindingUpdateRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=3, max_length=300)
+    finding_text: Optional[str] = Field(default=None, min_length=5, max_length=4000)
+    severity: Optional[Literal["Critical", "Major", "Minor", "Advisory"]] = None
+    suggested_action: Optional[str] = Field(default=None, max_length=2000)
+    rationale: str = Field(..., min_length=10, max_length=1000)
 
 
 class DisambiguationResolveRequest(BaseModel):

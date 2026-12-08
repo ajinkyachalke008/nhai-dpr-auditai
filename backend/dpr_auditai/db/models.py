@@ -162,7 +162,7 @@ class CompletenessCheck(Base):
     required_item_key: Mapped[str] = mapped_column(String(64), nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
     is_conditional: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    state: Mapped[str] = mapped_column(String(24), nullable=False)
+    state: Mapped[str] = mapped_column(String(48), nullable=False)
     matched_document_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         GUID(), ForeignKey("documents.document_id", ondelete="SET NULL"), nullable=True
     )

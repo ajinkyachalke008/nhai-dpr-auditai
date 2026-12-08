@@ -25,6 +25,7 @@ PENDING_TRIAGE_STATUSES = {
     "Evidence verified",
     "Needs manual verification",
     "Not verifiable",
+    "Clarification requested",
 }
 
 
@@ -54,6 +55,9 @@ def compute_signoff_seal(
                     "finding_id": str(f.finding_id),
                     "rule_id": f.rule_id,
                     "status": f.status,
+                    "title": f.title,
+                    "severity": f.severity,
+                    "finding_text_sha256": hashlib.sha256(f.finding_text.encode("utf-8")).hexdigest(),
                     "fingerprint": f.fingerprint,
                 }
                 for f in findings

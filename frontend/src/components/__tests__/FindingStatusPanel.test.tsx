@@ -54,4 +54,53 @@ describe("FindingStatusPanel", () => {
       )
     );
   });
+
+  it("supports Request Clarification and officer Edit Observation wording", async () => {
+    const onTransition = vi.fn().mockResolvedValue(undefined);
+    const onEditObservation = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <FindingStatusPanel
+        finding={baseFinding}
+        userRole="reviewing_officer"
+        onTransition={onTransition}
+        onEditObservation={onEditObservation}
+      />
+    );
+
+    // Clarification requires >= 10 char rationale
+    fireEvent.click(screen.getByText("Request Clarification"));
+    expect(screen.getByRole("alert")).toHaveTextContent("at least 10 characters");
+
+    fireEvent.change(screen.getByLabelText(/Officer Rationale/i), {
+      target: { value: "Consultant to submit revised GST breakdown sheet" },
+    });
+    fireEvent.click(screen.getByText("Request Clarification"));
+    await waitFor(() =>
+      expect(onTransition).toHaveBeenCalledWith(
+        "f1",
+        "Clarification requested",
+        "Consultant to submit revised GST breakdown sheet"
+      )
+    );
+
+    // Edit observation wording
+    fireEvent.click(screen.getByText("Edit Observation"));
+    fireEvent.change(screen.getByLabelText("Observation Title"), {
+      target: { value: "Updated Official NHAI Title" },
+    });
+    fireEvent.change(screen.getByLabelText(/Officer Rationale/i), {
+      target: { value: "Standardized terminology for DPC minutes" },
+    });
+    fireEvent.click(screen.getByText("Save Observation Wording"));
+    await waitFor(() =>
+      expect(onEditObservation).toHaveBeenCalledWith(
+        "f1",
+        expect.objectContaining({
+          title: "Updated Official NHAI Title",
+          rationale: "Standardized terminology for DPC minutes",
+        })
+      )
+    );
+  });
 });

@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response
 
+from ...core.nhai_compliance import (
+    get_nhai_compliance_audit,
+    render_nhai_compliance_json,
+    render_nhai_compliance_markdown,
+)
 from ...security import UserContext, require_role
 from ..deps import get_current_user
 
@@ -26,4 +32,28 @@ async def get_evaluation_metrics(user: UserContext = Depends(get_current_user)) 
     return {
         "ground_truth": gt_data,
         "synthetic_harness_isolated": harness_data,
+        "nhai_compliance": get_nhai_compliance_audit(),
     }
+
+
+@router.get("/compliance-report")
+async def export_nhai_compliance_report(
+    fmt: Literal["md", "json"] = Query(default="md"),
+    user: UserContext = Depends(get_current_user),
+) -> Response:
+    """Export the evidence-based NHAI Innovation Hackathon 8.0 compliance audit report."""
+    require_role(user.global_role, ("admin", "reviewing_officer", "auditor"))
+    audit = get_nhai_compliance_audit()
+    if fmt == "json":
+        content = render_nhai_compliance_json(audit)
+        return Response(
+            content=content,
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="NHAI_Compliance_Audit_Report.json"'},
+        )
+    content = render_nhai_compliance_markdown(audit)
+    return Response(
+        content=content,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="NHAI_Compliance_Audit_Report.md"'},
+    )
