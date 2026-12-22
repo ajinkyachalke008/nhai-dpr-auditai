@@ -147,6 +147,8 @@ stateDiagram-v2
     Rejected --> NeedsManualVerification: Re-opened
     Rejected --> Accepted: Officer / Admin accepts
     Rejected --> ClarificationRequested: Clarification requested (rationale >= 10 chars)
+
+
 ```
 
 - **Officer-only targets & wording edits**: Only `reviewing_officer` or `admin` may transition a finding to `Accepted` or `Rejected`, or edit official observation wording (`PATCH /api/v1/projects/{pid}/findings/{fid}` with `>=10`-char rationale, preserving immutable `evidence_json` and `fingerprint` while logging `OBSERVATION_EDITED`). Reviewers (`reviewer`) may move findings across triage states (`Evidence verified`, `Needs manual verification`, `Not verifiable`, and `Clarification requested` with `>=10`-char rationale), while `auditor` accounts are read-only. Unresolved `Clarification requested` findings keep the SHA-256 export seal in `PROVISIONAL_DRAFT`.
