@@ -185,6 +185,8 @@ stateDiagram-v2
 
 ---
 
+
+
 ## Deterministic Rule Catalogue (27 Checks, 4-State Coverage)
 
 Defined in [`backend/dpr_auditai/engines/rule_catalog.py`](backend/dpr_auditai/engines/rule_catalog.py) and synchronized with PostgreSQL `rule_definitions` on application startup. Every rule execution reports one of four explicit outcomes (`PASS`, `FAIL`, `NOT VERIFIABLE`, or `NOT RUN`) into the project dashboard—missing-input or skipped rules are never converted into `PASS`:
